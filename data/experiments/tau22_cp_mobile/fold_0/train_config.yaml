@@ -1,0 +1,162 @@
+model:
+  class_name: src.models.cp_mobile.CPMobile
+
+  preprocessor:
+    class_name: src.models.mel.AugmentMelSTFT
+
+    n_mels: 256
+    sr: &sr 32000  # 32 kHz
+    window_size: 3000
+    hop_size: 500
+    n_fft: 4096
+    freqm: 48
+    timem: 16
+    fmin: 0
+    fmax: null
+    fmin_aug_range: 10
+    fmax_aug_range: 2000
+
+  subsampling:
+    class_name: src.models.subsampling.Subsampling
+
+    in_channels: &in_channels 1
+    base_channels: &base_channels 32
+    kernel_size: 3
+    stride: 2
+
+  encoder:
+    class_name: src.models.cp_mobile.CPMobileEncoder
+
+    blocks:
+      # ------------------------------------------------------
+      - class_name: src.models.cp_mobile.CPMobileBlock
+        in_channels: 32
+        exp_channels: 96
+        out_channels: 32
+        exp_conv:
+          kernel_size: 1
+          stride: 1
+        depth_conv:
+          kernel_size: 3
+          stride: 1  # <-
+          padding: 1
+        proj_conv:
+          kernel_size: 1
+          stride: 1
+        shortcut:
+          type: "id"
+
+      - class_name: src.models.cp_mobile.CPMobileBlock
+        in_channels: 32
+        exp_channels: 96
+        out_channels: 32
+        exp_conv:
+          kernel_size: 1
+          stride: 1
+        depth_conv:
+          kernel_size: 3
+          stride: 2  # <-
+          padding: 1
+        proj_conv:
+          kernel_size: 1
+          stride: 1
+        shortcut:
+          type: "avg"
+          kernel_size: 3
+          stride: 2  # <- 
+          padding: 1
+
+      - class_name: src.models.cp_mobile.CPMobileBlock
+        in_channels: 32
+        exp_channels: 96
+        out_channels: 32
+        exp_conv:
+          kernel_size: 1
+          stride: 1
+        depth_conv:
+          kernel_size: 3
+          stride: 1  # <-
+          padding: 1
+        proj_conv:
+          kernel_size: 1
+          stride: 1
+        shortcut:
+          type: "id"
+      # ------------------------------------------------------  
+      - class_name: src.models.cp_mobile.CPMobileBlock
+        in_channels: 32 
+        exp_channels: 96
+        out_channels: 72
+        exp_conv:
+          kernel_size: 1
+          stride: 1
+        depth_conv:
+          kernel_size: 3
+          stride: [2, 1]  # <-
+          padding: 1
+        proj_conv:
+          kernel_size: 1
+          stride: 1
+      
+      - class_name: src.models.cp_mobile.CPMobileBlock
+        in_channels: 72
+        exp_channels: 216
+        out_channels: 72
+        exp_conv:
+          kernel_size: 1
+          stride: 1
+        depth_conv:
+          kernel_size: 3
+          stride: 1  # <-
+          padding: 1
+        proj_conv:
+          kernel_size: 1
+          stride: 1
+        shortcut:
+          type: "id"
+      # ------------------------------------------------------
+      - class_name: src.models.cp_mobile.CPMobileBlock
+        in_channels: 72
+        exp_channels: 216
+        out_channels: 168
+        exp_conv:
+          kernel_size: 1
+          stride: 1
+        depth_conv:
+          kernel_size: 3
+          stride: 1  # <-
+          padding: 1
+        proj_conv:
+          kernel_size: 1
+          stride: 1
+      # ------------------------------------------------------
+
+data:
+  datasets:
+    train_dataset:
+      class_name: src.data.tau22_dataset.BasicDCASE22Dataset
+
+      meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.tsv
+      folds: [1, 2, 3]
+      dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development
+      sr: *sr
+      resampled_wavs_cache_dir_path: null
+    dev_dataset:
+      class_name: src.data.tau22_dataset.BasicDCASE22Dataset
+
+      meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.tsv
+      train_folds: [1, 2, 3]
+      folds: [0]
+      dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development
+      sr: *sr
+      resampled_wavs_cache_dir_path: null
+
+  dataloaders:
+    train_dataloader:
+      num_workers: 12
+      batch_size: 16
+      shuffle: True
+    dev_dataloader:
+      num_workers: 12
+      batch_size: 16
+      shuffle: False
