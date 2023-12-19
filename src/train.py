@@ -8,6 +8,9 @@ import argparse
 from omegaconf import OmegaConf
 from src.utils import load_class_by_config
 from torch.utils.data import DataLoader
+from pytorch_lightning.loggers import TensorBoardLogger
+from pytorch_lightning.callbacks import LearningRateMonitor
+import pytorch_lightning as pl
 
 
 def get_parser():
@@ -23,26 +26,39 @@ def parse_args():
 def main(args):
     cfg = OmegaConf.load(args.train_config_yaml_path)
 
+    tb_logger = TensorBoardLogger(
+        save_dir=os.path.join(os.path.dirname(args.train_config_yaml_path), "logs", cfg.logger.exp_name),
+        name=cfg.logger.exp_name
+    )
+
     model = load_class_by_config(cfg.model)
 
-    print(model)
-
-    # train_ds = load_class_by_config(cfg.data.datasets.train_dataset)
+    train_ds = load_class_by_config(cfg.data.datasets.train_dataset)
     dev_ds = load_class_by_config(cfg.data.datasets.dev_dataset)
     
-    # print(len(train_ds))
-    print(len(dev_ds))
+    train_dl = DataLoader(
+        dataset=train_ds,
+        **cfg.data.dataloaders.train_dataloader
+    )
     
     dev_dl = DataLoader(
         dataset=dev_ds,
         **cfg.data.dataloaders.dev_dataloader
     )
     
-    for x in dev_dl:
-        spec = x[0]
-        out = model(spec)
-        print(out.shape)
-        break
+    lr_monitor = LearningRateMonitor(logging_interval='epoch')
+    
+    trainer = pl.Trainer(
+        logger=tb_logger,
+        callbacks=[lr_monitor],
+        **cfg.trainer
+    )
+    
+    trainer.fit(
+        model=model,
+        train_dataloaders=train_dl,
+        val_dataloaders=dev_dl
+    )
 
 
 if __name__ == "__main__":

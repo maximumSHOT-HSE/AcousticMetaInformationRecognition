@@ -1,6 +1,10 @@
 model:
   class_name: src.models.cp_mobile.CPMobile
 
+  optimizer:
+    lr: 1e-3
+    weight_decay: 0
+
   preprocessor:
     class_name: src.models.mel.AugmentMelSTFT
 
@@ -131,6 +135,11 @@ model:
           stride: 1
       # ------------------------------------------------------
 
+  head:
+    class_name: src.models.conv_avg_pooling_classification_head.ConvAvgPoolClassificationHead
+    in_channels: 168
+    n_classes: 10
+
 data:
   datasets:
     train_dataset:
@@ -145,7 +154,6 @@ data:
       class_name: src.data.tau22_dataset.BasicDCASE22Dataset
 
       meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.tsv
-      train_folds: [1, 2, 3]
       folds: [0]
       dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development
       sr: *sr
@@ -160,3 +168,11 @@ data:
       num_workers: 12
       batch_size: 16
       shuffle: False
+
+trainer:
+  max_epochs: 75
+  accelerator: gpu
+  devices: 1
+
+logger:
+  exp_name: "cp_bomile_classification"

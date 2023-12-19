@@ -3,6 +3,7 @@ from src.models.mel import AugmentMelSTFT
 import torch.nn as nn
 from src.utils import load_class_by_config
 import torch
+import torch.nn.functional as F
 
 
 class GRN(nn.Module):
@@ -71,13 +72,10 @@ class CPMobileBlock(nn.Module):
             if self.config.shortcut.type == "id":
                 self.shortcut = nn.Sequential()
             elif self.config.shortcut.type == "avg":
-                # average pooling required for shortcut
-                self.shortcut = nn.Sequential(
-                    nn.AvgPool2d(
-                        kernel_size=self.config.shortcut.kernel_size,
-                        stride=self.config.shortcut.stride,
-                        padding=self.config.shortcut.padding
-                    )
+                self.shortcut = nn.AvgPool2d(
+                    kernel_size=self.config.shortcut.kernel_size,
+                    stride=self.config.shortcut.stride,
+                    padding=self.config.shortcut.padding
                 )
             else:
                 raise AttributeError(f"Can not recognize shortcut type. Found = {self.config.shortcut.type}")
@@ -111,112 +109,136 @@ class CPMobileEncoder(nn.Module):
         ])
 
     def forward(self, x):
-        print("==============ENCODER==============")
-        print(x.shape)
         for block in self.blocks:
             x = block(x)
-            print(x.shape)
-        print("==============ENCODER==============")
         return x
 
 
 class CPMobile(pl.LightningModule):
+    
     def __init__(self, config):
         super().__init__()
         self.config = config
         self.preprocessor = load_class_by_config(config.preprocessor)
         self.subsampling = load_class_by_config(config.subsampling)
         self.encoder = load_class_by_config(config.encoder)
+        self.head = load_class_by_config(config.head)
+        
+        self.device_ids = ['a', 'b', 'c', 's1', 's2', 's3', 's4', 's5', 's6']
+        self.label_ids = ['airport', 'bus', 'metro', 'metro_station', 'park', 'public_square', 'shopping_mall',
+                          'street_pedestrian', 'street_traffic', 'tram']
+        # categorization of devices into 'real', 'seen' and 'unseen'
+        self.device_groups = {'a': "real", 'b': "real", 'c': "real",
+                              's1': "seen", 's2': "seen", 's3': "seen",
+                              's4': "unseen", 's5': "unseen", 's6': "unseen"}
+
+        self.train_steps = []
+        self.validation_steps = []
 
     def forward(self, x):
-        print(x.shape)
         x = self.preprocessor(x)
-        print(x.shape)
         x = self.subsampling(x)
-        print(x.shape)
         x = self.encoder(x)
-        print(x.shape)
+        x = self.head(x)
         return x
 
-    # def configure_optimizers(self):
-    #     """
-    #     This is the way pytorch lightening requires optimizers and learning rate schedulers to be defined.
-    #     The specified items are used automatically in the optimization loop (no need to call optimizer.step() yourself).
-    #     :return: dict containing optimizer and learning rate scheduler
-    #     """
-    #     optimizer = torch.optim.Adam(self.parameters(), lr=self.config.lr, weight_decay=self.config.weight_decay)
-    #     schedule_lambda = \
-    #         exp_warmup_linear_down(self.config.warm_up_len, self.config.ramp_down_len, self.config.ramp_down_start,
-    #                                self.config.last_lr_value)
-    #     lr_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, schedule_lambda)
-    #     return {
-    #         'optimizer': optimizer,
-    #         'lr_scheduler': lr_scheduler
-    #     }
+    def configure_optimizers(self):
+        optimizer = torch.optim.Adam(
+            self.parameters(), 
+            lr=self.config.optimizer.lr,
+            weight_decay=self.config.optimizer.weight_decay
+        )
+        return {
+            'optimizer': optimizer
+        }
 
-    # def training_step(self, train_batch, batch_idx):
-    #     """
-    #     :param train_batch: contains one batch from train dataloader
-    #     :param batch_idx
-    #     :return: a dict containing at least loss that is used to update model parameters, can also contain
-    #                 other items that can be processed in 'training_epoch_end' to log other metrics than loss
-    #     """
-    #     x, file, labels, devices, cities, teacher_logits = train_batch
-    #     x = self.mel_forward(x)  # we convert the raw audio signals into log mel spectrograms
+    def training_step(self, train_batch, batch_idx):
+        x, files, labels, devices, cities = train_batch
+        y_hat = self.forward(x)
+        label_loss = F.cross_entropy(y_hat, labels)
+        data = {
+            "loss": label_loss
+        }
+        self.train_steps.append(data)
+        return data
+    
+    def on_train_epoch_end(self):
+        avg_loss = torch.stack([x['loss'] for x in self.train_steps]).mean()
+        self.log_dict({'loss/train': avg_loss})
+        self.train_steps = []
 
-    #     if self.config.mixstyle_p > 0:
-    #         # frequency mixstyle
-    #         x = mixstyle(x, self.config.mixstyle_p, self.config.mixstyle_alpha)
+    def validation_step(self, val_batch, batch_idx):
+        x, files, labels, devices, cities = val_batch
+        y_hat = self.forward(x)
+        samples_loss = F.cross_entropy(y_hat, labels, reduction="none")
+        loss = samples_loss.mean()
 
-    #     y_hat = self.model(x)
-    #     samples_loss = F.cross_entropy(y_hat, labels, reduction="none")
-    #     label_loss = samples_loss.mean()
+        # for computing accuracy
+        _, preds = torch.max(y_hat, dim=1)
+        n_correct_pred_per_sample = (preds == labels)
+        n_correct_pred = n_correct_pred_per_sample.sum()
 
-    #     # Temperature adjusted probabilities of teacher and student
-    #     with torch.cuda.amp.autocast():
-    #         y_hat_soft = F.log_softmax(y_hat / self.config.temperature, dim=-1)
+        dev_names = [d.rsplit("-", 1)[1][:-4] for d in files]
+        results = {'val_loss': loss, "n_correct_pred": n_correct_pred, "n_pred": len(labels)}
 
-    #     kd_loss = self.kl_div_loss(y_hat_soft, teacher_logits).mean()
-    #     kd_loss = kd_loss * (self.config.temperature ** 2)
-    #     loss = self.config.kd_lambda * label_loss + (1 - self.config.kd_lambda) * kd_loss
+        # log metric per device and scene
+        for d in self.device_ids:
+            results["devloss." + d] = torch.as_tensor(0., device=self.device)
+            results["devcnt." + d] = torch.as_tensor(0., device=self.device)
+            results["devn_correct." + d] = torch.as_tensor(0., device=self.device)
+        for i, d in enumerate(dev_names):
+            results["devloss." + d] = results["devloss." + d] + samples_loss[i]
+            results["devn_correct." + d] = results["devn_correct." + d] + n_correct_pred_per_sample[i]
+            results["devcnt." + d] = results["devcnt." + d] + 1
 
-    #     results = {"loss": loss, "label_loss": label_loss * self.config.kd_lambda,
-    #                "kd_loss": kd_loss * (1 - self.config.kd_lambda)}
+        for l in self.label_ids:
+            results["lblloss." + l] = torch.as_tensor(0., device=self.device)
+            results["lblcnt." + l] = torch.as_tensor(0., device=self.device)
+            results["lbln_correct." + l] = torch.as_tensor(0., device=self.device)
+        for i, l in enumerate(labels):
+            results["lblloss." + self.label_ids[l]] = results["lblloss." + self.label_ids[l]] + samples_loss[i]
+            results["lbln_correct." + self.label_ids[l]] = \
+                results["lbln_correct." + self.label_ids[l]] + n_correct_pred_per_sample[i]
+            results["lblcnt." + self.label_ids[l]] = results["lblcnt." + self.label_ids[l]] + 1
+        
+        self.validation_steps.append(results)
 
-    #     return results
+        return results
 
-    # def validation_step(self, val_batch, batch_idx):
-    #     x, files, labels, devices, cities = val_batch
-    #     x = self.mel_forward(x)
-    #     y_hat = self.model(x)
-    #     samples_loss = F.cross_entropy(y_hat, labels, reduction="none")
-    #     loss = samples_loss.mean()
+    def on_validation_epoch_end(self):
+        outputs = self.validation_steps
+        
+        avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
+        val_acc = sum([x['n_correct_pred'] for x in outputs]) * 1.0 / sum(x['n_pred'] for x in outputs)
 
-    #     # for computing accuracy
-    #     _, preds = torch.max(y_hat, dim=1)
-    #     n_correct_pred_per_sample = (preds == labels)
-    #     n_correct_pred = n_correct_pred_per_sample.sum()
+        logs = {'val_acc': val_acc, 'val_loss': avg_loss}
 
-    #     dev_names = [d.rsplit("-", 1)[1][:-4] for d in files]
-    #     results = {'val_loss': loss, "n_correct_pred": n_correct_pred, "n_pred": len(labels)}
+        # log metric per device and scene
+        for d in self.device_ids:
+            dev_loss = torch.stack([x["devloss." + d] for x in outputs]).sum()
+            dev_cnt = torch.stack([x["devcnt." + d] for x in outputs]).sum()
+            dev_corrct = torch.stack([x["devn_correct." + d] for x in outputs]).sum()
+            logs["vloss." + d] = dev_loss / dev_cnt
+            logs["vacc." + d] = dev_corrct / dev_cnt
+            logs["vcnt." + d] = dev_cnt
+            # device groups
+            logs["acc." + self.device_groups[d]] = logs.get("acc." + self.device_groups[d], 0.) + dev_corrct
+            logs["count." + self.device_groups[d]] = logs.get("count." + self.device_groups[d], 0.) + dev_cnt
+            logs["lloss." + self.device_groups[d]] = logs.get("lloss." + self.device_groups[d], 0.) + dev_loss
 
-    #     # log metric per device and scene
-    #     for d in self.device_ids:
-    #         results["devloss." + d] = torch.as_tensor(0., device=self.device)
-    #         results["devcnt." + d] = torch.as_tensor(0., device=self.device)
-    #         results["devn_correct." + d] = torch.as_tensor(0., device=self.device)
-    #     for i, d in enumerate(dev_names):
-    #         results["devloss." + d] = results["devloss." + d] + samples_loss[i]
-    #         results["devn_correct." + d] = results["devn_correct." + d] + n_correct_pred_per_sample[i]
-    #         results["devcnt." + d] = results["devcnt." + d] + 1
+        for d in set(self.device_groups.values()):
+            logs["acc." + d] = logs["acc." + d] / logs["count." + d]
+            logs["lloss." + d] = logs["lloss." + d] / logs["count." + d]
 
-    #     for l in self.label_ids:
-    #         results["lblloss." + l] = torch.as_tensor(0., device=self.device)
-    #         results["lblcnt." + l] = torch.as_tensor(0., device=self.device)
-    #         results["lbln_correct." + l] = torch.as_tensor(0., device=self.device)
-    #     for i, l in enumerate(labels):
-    #         results["lblloss." + self.label_ids[l]] = results["lblloss." + self.label_ids[l]] + samples_loss[i]
-    #         results["lbln_correct." + self.label_ids[l]] = \
-    #             results["lbln_correct." + self.label_ids[l]] + n_correct_pred_per_sample[i]
-    #         results["lblcnt." + self.label_ids[l]] = results["lblcnt." + self.label_ids[l]] + 1
-    #     return results
+        for l in self.label_ids:
+            lbl_loss = torch.stack([x["lblloss." + l] for x in outputs]).sum()
+            lbl_cnt = torch.stack([x["lblcnt." + l] for x in outputs]).sum()
+            lbl_corrct = torch.stack([x["lbln_correct." + l] for x in outputs]).sum()
+            logs["vloss." + l] = lbl_loss / lbl_cnt
+            logs["vacc." + l] = lbl_corrct / lbl_cnt
+            logs["vcnt." + l] = lbl_cnt
+
+        logs["macro_avg_acc"] = torch.mean(torch.stack([logs["vacc." + l] for l in self.label_ids]))
+        self.log_dict(logs)
+
+        self.validation_steps = []
