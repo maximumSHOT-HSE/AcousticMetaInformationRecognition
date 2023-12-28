@@ -145,34 +145,40 @@ data:
     train_dataset:
       class_name: src.data.tau22_dataset.BasicDCASE22Dataset
 
-      meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.tsv
+      meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.prepared.sr_32000.tsv
       folds: [1, 2, 3]
-      dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development
+      dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/npys.sr_32000
       sr: *sr
       resampled_wavs_cache_dir_path: null
     dev_dataset:
       class_name: src.data.tau22_dataset.BasicDCASE22Dataset
 
-      meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.tsv
+      meta_tsv_path: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/meta.5_folds.prepared.sr_32000.tsv
       folds: [0]
-      dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development
+      dataset_dir: /home/mksurkov/AcousticSceneModelCapacity/data/tau_urban_acoustic_scenes_2022_mobile/train/TAU-urban-acoustic-scenes-2022-mobile-development/npys.sr_32000
       sr: *sr
       resampled_wavs_cache_dir_path: null
 
   dataloaders:
     train_dataloader:
-      num_workers: 12
-      batch_size: 16
+      num_workers: 4
+      batch_size: 256
       shuffle: True
     dev_dataloader:
-      num_workers: 12
-      batch_size: 16
+      num_workers: 4
+      batch_size: 256
       shuffle: False
+
+checkpoints_saving:
+  dirpath: /home/mksurkov/AcousticSceneModelCapacity/data/experiments/tau22_cp_mobile/fold_0/checkpoints
+  save_last: true
+  save_top_k: -1
+  every_n_train_steps: 540
 
 trainer:
   max_epochs: 75
-  accelerator: gpu
+  accelerator: auto
   devices: 1
 
 logger:
-  exp_name: "cp_bomile_classification"
+  exp_name: "cp_mobile_classification"

@@ -22,27 +22,16 @@ class BasicDCASE22Dataset(TorchDataset):
         self.devices = le.fit_transform(df[["source_label"]].values.reshape(-1))
         self.cities = le.fit_transform(df["identifier"].apply(lambda loc: loc.split("-")[0]).values.reshape(-1))
         self.files = df[["filename"]].values.reshape(-1)
+        self.sig_files = df[["signal_filename"]].values.reshape(-1)
         self.dataset_dir = self.config.dataset_dir
         self.sr = self.config.sr
-        if self.config.resampled_wavs_cache_dir_path is not None:
-            self.cache_dir_path = os.path.join(self.config.resampled_wavs_cache_dir_path, f"tau22_r{self.sr}")
-            os.makedirs(self.cache_dir_path, exist_ok=True)
-        else:
-            self.cache_dir_path = None
+        
+        self.sig_cache = [None for _ in self.sig_files]
 
     def __getitem__(self, index):
-        if self.cache_dir_path:
-            cpath = os.path.join(self.cache_path, str(index) + ".pt")
-            try:
-                sig = torch.load(cpath)
-            except FileNotFoundError:
-                sig, _ = librosa.load(os.path.join(self.dataset_dir, self.files[index]), sr=self.sr, mono=True)
-                sig = torch.from_numpy(sig[np.newaxis])
-                torch.save(sig, cpath)
-        else:
-            sig, _ = librosa.load(os.path.join(self.dataset_dir, self.files[index]), sr=self.sr, mono=True)
-            sig = torch.from_numpy(sig[np.newaxis])
-        return sig.reshape(-1), self.files[index], self.labels[index], self.devices[index], self.cities[index]
+        if self.sig_cache[index] is None:
+            self.sig_cache[index] = np.load(os.path.join(self.config.dataset_dir, self.sig_files[index]))
+        return self.sig_cache[index], self.files[index], self.labels[index], self.devices[index], self.cities[index]
 
     def __len__(self):
         return len(self.files)

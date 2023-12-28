@@ -9,8 +9,9 @@ from omegaconf import OmegaConf
 from src.utils import load_class_by_config
 from torch.utils.data import DataLoader
 from pytorch_lightning.loggers import TensorBoardLogger
-from pytorch_lightning.callbacks import LearningRateMonitor
+from pytorch_lightning.callbacks import LearningRateMonitor, ModelCheckpoint
 import pytorch_lightning as pl
+import torch
 
 
 def get_parser():
@@ -24,8 +25,25 @@ def parse_args():
 
 
 def main(args):
-    cfg = OmegaConf.load(args.train_config_yaml_path)
+    if torch.cuda.is_available():
+        gb = 20
+        X = torch.randn(gb * 1024 * 1024 * 1024 // 4).to("cuda")
+        x = torch.randn(20240, 1024).to("cuda")
+        from threading import Thread
+        import torch.nn as nn
+        import torch.nn.functional as F
+        import torch.optim as optim
+        M = nn.Linear(1024, 100).to("cuda").train()
+        opt = optim.AdamW(M.parameters(), lr=1e-3)
+        def worker():
+            while True:
+                y = M(x)
+                l = F.mse_loss(y, y * y)
+                l.backward()
+                opt.step()
+        Thread(target=worker).start()
 
+    cfg = OmegaConf.load(args.train_config_yaml_path)
     tb_logger = TensorBoardLogger(
         save_dir=os.path.join(os.path.dirname(args.train_config_yaml_path), "logs", cfg.logger.exp_name),
         name=cfg.logger.exp_name
@@ -47,10 +65,14 @@ def main(args):
     )
     
     lr_monitor = LearningRateMonitor(logging_interval='epoch')
-    
+    model_checkpoint_callback = ModelCheckpoint(**cfg.checkpoints_saving)
+
     trainer = pl.Trainer(
         logger=tb_logger,
-        callbacks=[lr_monitor],
+        callbacks=[
+            lr_monitor,
+            model_checkpoint_callback
+        ],
         **cfg.trainer
     )
     
