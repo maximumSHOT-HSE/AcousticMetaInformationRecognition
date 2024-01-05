@@ -130,8 +130,8 @@ class CPMobile(pl.LightningModule):
         self.encoder = load_class_by_config(config.encoder)
         self.head = load_class_by_config(config.head)
 
-        self.label_ids = ['airport', 'bus', 'metro', 'metro_station', 'park', 'public_square', 'shopping_mall',
-                          'street_pedestrian', 'street_traffic', 'tram']
+        self.label_ids = config.label_ids
+        print(f"labels = {self.label_ids}", flush=True)
 
         self.train_steps = []
         self.validation_steps = []
