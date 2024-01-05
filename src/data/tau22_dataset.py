@@ -18,7 +18,18 @@ class BasicDCASE22Dataset(TorchDataset):
         df = df[df.apply(lambda x: x["fold_id"] in self.config.folds, axis=1)]
         
         le = preprocessing.LabelEncoder()        
-        self.labels = torch.from_numpy(le.fit_transform(df[["scene_label"]].values.reshape(-1)))
+
+        label_id_to_index = {l: i for i, l in enumerate(config.label_ids)}
+        print(f"label_id_to_index = {label_id_to_index}", flush=True)
+        
+        df = df[df.apply(lambda x: x["scene_label"] in label_id_to_index, axis=1)]
+        print(df, flush=True)
+        print(set(df["scene_label"].tolist()))
+
+        self.labels = torch.tensor(
+            [label_id_to_index[x] for x in df[["scene_label"]].values.reshape(-1)],
+            dtype=int
+        )
         self.devices = le.fit_transform(df[["source_label"]].values.reshape(-1))
         self.cities = le.fit_transform(df["identifier"].apply(lambda loc: loc.split("-")[0]).values.reshape(-1))
         self.files = df[["filename"]].values.reshape(-1)
