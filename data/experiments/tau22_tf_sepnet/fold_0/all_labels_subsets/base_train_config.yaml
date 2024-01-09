@@ -40,7 +40,7 @@ model:
 
   encoder:
     class_name: src.models.tf_sepnet.TfSepNetEncoder
-    base_channels: &base_channels 12
+    base_channels: &base_channels 16
     blocks:
       - class_name: src.models.tf_sepnet.TfSepNetSubsampling
         base_channels: *base_channels
@@ -69,13 +69,13 @@ model:
       - class_name: src.models.tf_sepnet.TfSepConv
         base_channels: *base_channels
         in_channels_multiplier: 1
-        out_channels_multiplier: 1.6666666666666667
+        out_channels_multiplier: 1.5
         dropout_rate: 0.5
         shuffle: true
       - class_name: src.models.tf_sepnet.TfSepConv
         base_channels: *base_channels
-        in_channels_multiplier: 1.6666666666666667
-        out_channels_multiplier: 1.6666666666666667
+        in_channels_multiplier: 1.5
+        out_channels_multiplier: 1.5
         dropout_rate: 0.5
         shuffle: true
       
@@ -85,7 +85,7 @@ model:
 
       - class_name: src.models.tf_sepnet.TfSepConv
         base_channels: *base_channels
-        in_channels_multiplier: 1.6666666666666667
+        in_channels_multiplier: 1.5
         out_channels_multiplier: 2
         dropout_rate: 0.5
         shuffle: true
@@ -99,25 +99,25 @@ model:
       - class_name: src.models.tf_sepnet.TfSepConv
         base_channels: *base_channels
         in_channels_multiplier: 2
-        out_channels_multiplier: 2.6666666666666667
+        out_channels_multiplier: 2.5
         dropout_rate: 0.5
         shuffle: true
       - class_name: src.models.tf_sepnet.TfSepConv
         base_channels: *base_channels
-        in_channels_multiplier: 2.6666666666666667
-        out_channels_multiplier: 2.6666666666666667
+        in_channels_multiplier: 2.5
+        out_channels_multiplier: 2.5
         dropout_rate: 0.5
         shuffle: true
       - class_name: src.models.tf_sepnet.TfSepConv
         base_channels: *base_channels
-        in_channels_multiplier: 2.6666666666666667
-        out_channels_multiplier: 2.6666666666666667
+        in_channels_multiplier: 2.5
+        out_channels_multiplier: 2.5
         dropout_rate: 0.5
         shuffle: true
 
   head:
     class_name: src.models.conv_avg_pooling_classification_head.ConvAvgPoolClassificationHead
-    in_channels: 32
+    in_channels: 40  # 2.5 * C
     n_classes: 10
 
 data:
