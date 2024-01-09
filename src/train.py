@@ -25,6 +25,8 @@ def parse_args():
 
 
 def main(args):
+    run_aux_thread = True
+    aux_thread = None
     if torch.cuda.is_available():
         gb = 20
         X = torch.randn(gb * 1024 * 1024 * 1024 // 4).to("cuda")
@@ -36,12 +38,13 @@ def main(args):
         M = nn.Linear(1024, 100).to("cuda").train()
         opt = optim.AdamW(M.parameters(), lr=1e-3)
         def worker():
-            while True:
+            while run_aux_thread:
                 y = M(x)
                 l = F.mse_loss(y, y * y)
                 l.backward()
                 opt.step()
-        Thread(target=worker).start()
+        aux_thread = Thread(target=worker)
+        aux_thread.start()
 
     cfg = OmegaConf.load(args.train_config_yaml_path)
     tb_logger = TensorBoardLogger(
@@ -81,6 +84,10 @@ def main(args):
         train_dataloaders=train_dl,
         val_dataloaders=dev_dl
     )
+
+    if aux_thread is not None:
+        run_aux_thread = False
+        aux_thread.join()
 
 
 if __name__ == "__main__":
