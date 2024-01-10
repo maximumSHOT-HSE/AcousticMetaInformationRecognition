@@ -168,6 +168,12 @@ class CPMobile(pl.LightningModule):
         self.log_dict({'loss/train': avg_loss})
         self.train_steps = []
 
+    def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
+        x, files, labels, devices, cities = batch
+        y_hat = self.forward(x)
+        _, preds = torch.max(y_hat, dim=1)
+        return preds.detach().cpu()
+
     def validation_step(self, val_batch, batch_idx):
         x, files, labels, devices, cities = val_batch
         y_hat = self.forward(x)

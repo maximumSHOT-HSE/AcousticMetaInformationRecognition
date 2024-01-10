@@ -13,10 +13,15 @@ class BasicDCASE22Dataset(TorchDataset):
     def __init__(self, config):
         super().__init__()
         self.config = config
-        
+
         df = pd.read_csv(self.config.meta_tsv_path, sep="\t")
-        df = df[df.apply(lambda x: x["fold_id"] in self.config.folds, axis=1)]
-        
+        df = df[df.apply(
+            lambda x: (x["fold_id"] in self.config.folds) ^ (not self.config.get("use_folds", True)),
+            axis=1
+        )]
+
+        print(f"folds = {set(df['fold_id'].values)}")
+
         le = preprocessing.LabelEncoder()        
 
         label_id_to_index = {l: i for i, l in enumerate(config.label_ids)}
