@@ -154,10 +154,7 @@ class TfSepNetPooling(nn.Module):
         )
 
     def forward(self, x):
-        print(f"max pool")
-        print(x.shape)
         x = self.pool(x)
-        print(x.shape)
         return x
 
 
@@ -172,12 +169,8 @@ class TfSepNetEncoder(nn.Module):
         ])
 
     def forward(self, x):
-        print(f"== ENCODER BEGIN ==")
-        print(f"input.shape = {x.shape}")
         for block in self.blocks:
             x = block(x)
-            print(f"block = {block} -> {x.shape}")
-        print(f"== ENCODER END ==")
         return x
 
 
@@ -232,6 +225,11 @@ class TfSepNet(pl.LightningModule):
         avg_loss = torch.stack([x['loss'] for x in self.train_steps]).mean()
         self.log_dict({'loss/train': avg_loss})
         self.train_steps = []
+
+    def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
+        x, files, labels, devices, cities = batch
+        y_hat = self.forward(x)
+        return y_hat.detach().cpu()
 
     def validation_step(self, val_batch, batch_idx):
         x, files, labels, devices, cities = val_batch

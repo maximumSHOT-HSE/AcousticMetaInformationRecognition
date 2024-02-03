@@ -171,8 +171,7 @@ class CPMobile(pl.LightningModule):
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
         x, files, labels, devices, cities = batch
         y_hat = self.forward(x)
-        _, preds = torch.max(y_hat, dim=1)
-        return preds.detach().cpu()
+        return y_hat.detach().cpu()
 
     def validation_step(self, val_batch, batch_idx):
         x, files, labels, devices, cities = val_batch

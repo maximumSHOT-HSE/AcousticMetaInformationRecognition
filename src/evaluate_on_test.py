@@ -67,12 +67,14 @@ def main(args):
         os.path.join(args.exp_dir_path, "test_labels.npy"),
         labels
     )
+    
+    test_predictions_labels = test_predictions.argmax(axis=1)
 
     test_metrics = {
-        "accuracy_score": accuracy_score(y_true=labels, y_pred=test_predictions),
-        "f1_score": f1_score(y_true=labels, y_pred=test_predictions, average="macro"),
-        "precision_score": precision_score(y_true=labels, y_pred=test_predictions, average="macro"),
-        "recall_score": recall_score(y_true=labels, y_pred=test_predictions, average="macro")
+        "accuracy_score": accuracy_score(y_true=labels, y_pred=test_predictions_labels),
+        "f1_score": f1_score(y_true=labels, y_pred=test_predictions_labels, average="macro"),
+        "precision_score": precision_score(y_true=labels, y_pred=test_predictions_labels, average="macro"),
+        "recall_score": recall_score(y_true=labels, y_pred=test_predictions_labels, average="macro")
     }
     with open(os.path.join(args.exp_dir_path, "test_metrics.json"), "w") as fd:
         json.dump(test_metrics, fd)

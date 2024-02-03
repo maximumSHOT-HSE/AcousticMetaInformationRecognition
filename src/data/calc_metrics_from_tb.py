@@ -37,6 +37,19 @@ def find_best_checkpoint(checkpoints_dir, best_step):
     return best_checkpoint_path
 
 
+def get_ranked_list_of_checkpoints_by_metric_from_tb(logdir, metric_name, top_k):
+    reader = SummaryReader(logdir)
+    df = reader.scalars
+    df = df[df["tag"] == metric_name]
+    df = df.nlargest(n=top_k, columns="value")
+    top_k_checkpoints = list(df["step"].values)
+    top_k_checkpoints_paths = [
+        os.path.abspath(find_best_checkpoint(os.path.join(logdir, "..", "checkpoints"), best_step=x))
+        for x in top_k_checkpoints
+    ]
+    return top_k_checkpoints_paths
+
+
 def get_meta_info_from_tb(logdir, choose_best_checkpoint_metric_name):
     reader = SummaryReader(logdir)
     df = reader.scalars
