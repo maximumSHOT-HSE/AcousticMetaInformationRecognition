@@ -1,0 +1,12 @@
+data_root_dir: null
+
+parts:
+  dcase_2018:
+    meta: desed/out/metadata/validation/validation.tsv
+    audio: desed/out/audio/validation/validation
+    type: strong
+  
+  synthetic_2021:
+    meta: desed/out/metadata/validation/synthetic21_validation/soundscapes.tsv
+    audio: desed/out/audio/validation/synthetic21_validation/soundscapes
+    type: strong

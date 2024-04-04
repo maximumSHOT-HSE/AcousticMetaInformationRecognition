@@ -1,0 +1,22 @@
+data_root_dir: null
+
+parts:
+  weak:
+    meta: desed/out/metadata/train/weak.tsv
+    audio: desed/out/audio/train/weak
+    type: weak
+
+  synthetic_strong:
+    meta: desed/out/metadata/train/synthetic21_train/soundscapes.tsv
+    audio: desed/out/audio/train/synthetic21_train/soundscapes
+    type: strong
+
+  soft:
+    meta: maestro_train/development_annotation/meta.tsv
+    audio: maestro_train/development_audio
+    type: soft
+
+  unlabel_in_domain:
+    meta: desed/out/metadata/train/unlabel_in_domain.tsv
+    audio: desed/out/audio/train/unlabel_in_domain
+    type: unlabel
