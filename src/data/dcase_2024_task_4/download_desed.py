@@ -740,7 +740,7 @@ if __name__ == "__main__":
     # ###########
     # Real data
     # ###########
-    # create_real_dcase2021(desed_real_folder, dcase21_dataset_folder)
+    create_real_dcase2021(desed_real_folder, dcase21_dataset_folder)
 
     # #########
     # Organise soundbank

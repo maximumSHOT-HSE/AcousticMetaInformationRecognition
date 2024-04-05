@@ -6,6 +6,7 @@ import json
 import sys
 import argparse
 from omegaconf import OmegaConf
+from collections import Counter
 
 
 def get_parser():
@@ -26,13 +27,15 @@ def main(args):
     
     for part_name, part_params in cfg.parts.items():
         meta_file_path = os.path.join(cfg.data_root_dir, part_params["meta"])
-        meta_df = pd.read_csv(meta_file_path, sep="\t")
+        meta_df = pd.read_csv(meta_file_path, sep="\t").fillna("")
+
         print(part_name)
-        print(meta_df)
-        print()
         for row in tqdm(meta_df.iloc, total=len(meta_df)):
             wav_path = os.path.join(cfg.data_root_dir, part_params["audio"], row["filename"])
             assert os.path.exists(wav_path), wav_path
+        
+        if "event_label" in meta_df.columns:
+            print(Counter(meta_df["event_label"]))
 
 
 if __name__ == "__main__":

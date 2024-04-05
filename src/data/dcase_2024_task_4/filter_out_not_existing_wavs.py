@@ -23,7 +23,9 @@ def main(args):
     mask = df.apply(lambda x: os.path.exists(os.path.join(args.audio_dir_path, x["filename"])), axis=1)
     df_remain = df[mask]
     print(f"Remove {len(df) - len(df_remain)} rows")
-    df_remain.to_csv(args.meta_file_path, sep="\t", index=False)
+    filtered_meta_file_path = os.path.splitext(args.meta_file_path)[0] + ".filtered.tsv"
+    print(f"Save filtered meta file into {filtered_meta_file_path}")
+    df_remain.to_csv(filtered_meta_file_path, sep="\t", index=False)
 
 
 if __name__ == "__main__":
