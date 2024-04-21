@@ -1,0 +1,31 @@
+model:
+  class_name: src.trainers.mean_teacher.MeanTeacher
+  
+  net:
+    class_name: src.models.fdy_lka_crnn_sed.FDY_LKA_CRNN_SED_Model
+
+  train_ds:
+    data_config_path: src/configs/data_configs/dcase_2024_task_4_train_data_config.yaml
+    batch_parts:
+      - name: synthetic_strong
+        batch_size: 24
+      - name: weak
+        batch_size: 24
+      - name: unlabel_in_domain
+        batch_size: 48
+    dataloader:
+      num_workers: 4
+      shuffle: True
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: -1
+  every_n_epochs: 1
+
+trainer:
+  max_epochs: 5
+  accelerator: auto
+  devices: 1
+
+logger:
+  exp_name: "FDY_LKA_CRNN_SED_MODEL"
