@@ -28,7 +28,8 @@ class MeanTeacher(pl.LightningModule):
         return DataLoader(
             ConcatDataset(datasets_list),
             batch_sampler=ConcatDatasetBatchSampler(datasets_samplers, batch_sizes),
-            collate_fn=pad_to_max_len_collate_fn
+            collate_fn=pad_to_max_len_collate_fn,
+            **cfg.dataloader
         )
 
     def configure_optimizers(self):

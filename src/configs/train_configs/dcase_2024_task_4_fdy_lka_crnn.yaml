@@ -15,7 +15,6 @@ model:
         batch_size: 48
     dataloader:
       num_workers: 4
-      shuffle: True
 
 checkpoints_saving:
   save_last: true
