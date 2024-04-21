@@ -28,7 +28,7 @@ def parse_args():
     return get_parser().parse_args()
 
 
-def build_mel_spectrogram(wav_path: str, target_sr: int = 16_000) -> torch.tensor:
+def build_mel_spectrogram(wav_path: str) -> torch.tensor:
     """
     Returns:
         mel_spec: torch.tensor of shape [n_mels, T]
