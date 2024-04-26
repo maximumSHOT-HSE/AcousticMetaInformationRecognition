@@ -1,5 +1,17 @@
 data_root_dir: null
 
+label_name_to_id:
+  Alarm_bell_ringing:           0
+  Blender:                      1
+  Cat:                          2
+  Dishes:                       3
+  Dog:                          4
+  Electric_shaver_toothbrush:   5
+  Frying:                       6
+  Running_water:                7
+  Speech:                       8
+  Vacuum_cleaner:               9
+
 parts:
   synthetic_strong:
     audio:
@@ -28,11 +40,11 @@ parts:
       dir: desed_v2/out/mel_specs/train/unlabel_in_domain
     type: unlabel
 
-  soft:
-    audio:
-      meta: maestro_train/development_annotation/meta.tsv
-      dir: maestro_train/development_audio
-    mel_specs:
-      meta: maestro_train/development_annotation/meta.features.tsv
-      dir: maestro_train/mel_specs
-    type: soft
+  # soft:
+  #   audio:
+  #     meta: maestro_train/development_annotation/meta.tsv
+  #     dir: maestro_train/development_audio
+  #   mel_specs:
+  #     meta: maestro_train/development_annotation/meta.features.tsv
+  #     dir: maestro_train/mel_specs
+  #   type: soft

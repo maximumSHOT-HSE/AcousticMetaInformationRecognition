@@ -1,6 +1,8 @@
 model:
   class_name: src.trainers.mean_teacher.MeanTeacher
-  
+
+  ema_factor: 0.999
+
   net:
     class_name: src.models.fdy_lka_crnn_sed.FDY_LKA_CRNN_SED_Model
 
@@ -8,13 +10,23 @@ model:
     data_config_path: src/configs/data_configs/dcase_2024_task_4_train_data_config.yaml
     batch_parts:
       - name: synthetic_strong
-        batch_size: 24
+        batch_size: 12
       - name: weak
-        batch_size: 24
+        batch_size: 12
       - name: unlabel_in_domain
-        batch_size: 48
+        batch_size: 24
     dataloader:
       num_workers: 4
+  
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: torch.optim.lr_scheduler.CosineAnnealingLR
+    eta_min: 1e-6
+    T_max: 100000
 
 checkpoints_saving:
   save_last: true

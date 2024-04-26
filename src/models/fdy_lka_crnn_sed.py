@@ -135,7 +135,7 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         )
         
         self.rnn = nn.GRU(input_size=256, hidden_size=256, num_layers=2, batch_first=True, bidirectional=True)
-        self.fc = nn.Sequential(nn.Linear(512, 11), nn.Sigmoid())
+        self.fc = nn.Sequential(nn.Linear(512, 10), nn.Sigmoid())
 
     def forward(self, mel_spec: torch.tensor, lens: torch.tensor) -> torch.tensor:
         """
@@ -152,21 +152,9 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
         x = self.rnn(x)[0]
-        x = self.fc(x)
+        x = self.fc(x)  # [batch_size, T, n_labels]
 
-        return x
+        strong_pred = torch.permute(x, (0, 2, 1))  # [batch_size, n_labels, T]
+        weak_pred = strong_pred.mean(dim=2)  # [batch_size, n_labels]
 
-
-if __name__ == "__main__":
-    mel_spec1 = torch.load("/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/data/dcase_2024/task_4/desed_v2/out/mel_specs/train/weak/Y0RxvhDsjL0M_30.000_40.000.npy")
-    mel_spec2 = torch.load("/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/data/dcase_2024/task_4/desed_v2/out/mel_specs/train/weak/YAXXbSozzodM_150.000_160.000.npy")
-    
-    batch = torch.stack([mel_spec1, mel_spec2], dim=0)
-    lens = torch.ones((2,), dtype=torch.long) * 1001
-    
-    fdy_lka_crnn_sed_model = FDY_LKA_CRNN_SED_Model()
-
-    print(batch.shape, lens.shape)
-    x = fdy_lka_crnn_sed_model(batch, lens)
-    print(x.shape)
-    print(sum(p.numel() for p in fdy_lka_crnn_sed_model.parameters() if p.requires_grad) / 1e6)
+        return strong_pred, weak_pred

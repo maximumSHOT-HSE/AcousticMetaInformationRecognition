@@ -2,20 +2,71 @@ from torch.utils.data import Dataset
 import os
 import pandas as pd
 import torch
+import librosa
+from typing import Dict
+import numpy as np
+from collections import defaultdict
 
 
 class DCASE2024Task4Dataset(Dataset):
     
-    def __init__(self, cfg):
+    def __init__(self, cfg, label_name_to_id: Dict[str, int], out_n_frames_scale: int):
         super().__init__()
+        self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
         self.mel_specs_root = os.path.join(self.root, cfg.mel_specs.dir)
         self.mel_specs_df = pd.read_csv(os.path.join(self.root, cfg.mel_specs.meta), sep="\t")
-    
+        
+        self.label_name_to_id = label_name_to_id
+        self.n_labels = max(self.label_name_to_id.values()) + 1
+        self.out_n_frames_scale = out_n_frames_scale
+
+        self.filenames = list(set(self.mel_specs_df["filename"]))
+        self.filename_to_rows = defaultdict(list)
+
+        for row in self.mel_specs_df.iloc:
+            self.filename_to_rows[row["filename"]].append(row)
+
     def __len__(self):
-        return len(self.mel_specs_df)
+        return len(self.filenames)
 
     def __getitem__(self, idx):
-        mel_spec_path = os.path.join(self.mel_specs_root, self.mel_specs_df.iloc[idx]["features_filename"])
-        mel_spec = torch.load(mel_spec_path)
-        return mel_spec
+        filename = self.filenames[idx]
+
+        any_row = self.filename_to_rows[filename][0]
+        mel_spec_path = os.path.join(self.mel_specs_root, any_row["features_filename"])
+        mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
+        mel_spec_len = mel_spec.shape[1]
+
+        out_frames = mel_spec.shape[1] // self.out_n_frames_scale
+
+        if self.type == "weak":
+            label = torch.zeros(self.n_labels, 1).to(mel_spec).long()
+            assert len(self.filename_to_rows[filename]) == 1
+            for label_name in any_row["event_labels"].split(","):
+                label_id = self.label_name_to_id[label_name]
+                label[label_id, 0] = 1
+            # print("=" * 20)
+            # print(filename, len(self.filename_to_rows[filename]), mel_spec.shape, label.shape)
+            # print(self.mel_specs_df[self.mel_specs_df["filename"] == filename])
+            # print(label)
+            # print("=" * 20)
+        elif self.type == "strong":
+            label = torch.zeros(self.n_labels, out_frames).to(mel_spec).long()
+            for row in self.filename_to_rows[filename]:
+                label_id = self.label_name_to_id[row["event_label"]]
+                l = int(np.clip(np.round(row["onset"]  / row["duration"] * mel_spec_len / self.out_n_frames_scale), 0, out_frames - 1))
+                r = int(np.clip(np.round(row["offset"] / row["duration"] * mel_spec_len / self.out_n_frames_scale), 0, out_frames - 1))
+                assert 0 <= l <= r < out_frames
+                label[label_id, l: r + 1] = 1
+            # print("=" * 20)
+            # print(filename, len(self.filename_to_rows[filename]), mel_spec.shape, label.shape)
+            # print(self.mel_specs_df[self.mel_specs_df["filename"] == filename])
+            # for row in label:
+            #     print("".join(map(str, row.tolist())))
+            # print("=" * 20)
+        elif self.type == "unlabel":
+            label = torch.zeros(self.n_labels, 1).to(mel_spec).long()
+        else:
+            raise ValueError(f"Can not recognize dataset type = {self.type}")
+        return mel_spec, label

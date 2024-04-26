@@ -12,11 +12,13 @@ from pytorch_lightning.loggers import TensorBoardLogger
 from pytorch_lightning.callbacks import LearningRateMonitor, ModelCheckpoint
 import pytorch_lightning as pl
 import torch
+import shutil
 
 
 def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--train-config-yaml-path", type=str, required=True)
+    parser.add_argument("--exp-dir", type=str, required=True)
     return parser
 
 
@@ -27,14 +29,15 @@ def parse_args():
 def main(args):
 
     cfg = OmegaConf.load(args.train_config_yaml_path)
+    shutil.copy(args.train_config_yaml_path, os.path.join(args.exp_dir, "train_config.yaml"))
 
-    log_dir = os.path.join(os.path.dirname(args.train_config_yaml_path), "logs")
+    log_dir = os.path.join(args.exp_dir, "logs")
     os.makedirs(log_dir, exist_ok=True)
     tb_logger = TensorBoardLogger(save_dir=log_dir, name=cfg.logger.exp_name)
 
     model = load_class_by_config(cfg.model)
 
-    lr_monitor = LearningRateMonitor(logging_interval='epoch')
+    lr_monitor = LearningRateMonitor()
     model_checkpoint_callback = ModelCheckpoint(
         dirpath=os.path.join(os.path.dirname(args.train_config_yaml_path), "checkpoints"),
         **cfg.checkpoints_saving
