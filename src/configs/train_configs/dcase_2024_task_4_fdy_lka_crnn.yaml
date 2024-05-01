@@ -2,12 +2,14 @@ model:
   class_name: src.trainers.mean_teacher.MeanTeacher
 
   ema_factor: 0.999
-
+  
+  out_n_frames_scale: &out_n_frames_scale 4
   net:
     class_name: src.models.fdy_lka_crnn_sed.FDY_LKA_CRNN_SED_Model
 
   train_ds:
     data_config_path: src/configs/data_configs/dcase_2024_task_4_train_data_config.yaml
+    out_n_frames_scale: *out_n_frames_scale
     batch_parts:
       - name: synthetic_strong
         batch_size: 12
@@ -18,6 +20,14 @@ model:
     dataloader:
       num_workers: 4
   
+  val_ds:
+    data_config_path: src/configs/data_configs/dcase_2024_task_4_validation_data_config.yaml
+    out_n_frames_scale: *out_n_frames_scale
+    dataloader:
+      num_workers: 4
+      batch_size: 48
+      shuffle: False
+
   optimizer:
     class_name: torch.optim.AdamW
     lr: &lr 1e-3
@@ -34,7 +44,7 @@ checkpoints_saving:
   every_n_epochs: 1
 
 trainer:
-  max_epochs: 5
+  max_epochs: 200
   accelerator: auto
   devices: 1
 

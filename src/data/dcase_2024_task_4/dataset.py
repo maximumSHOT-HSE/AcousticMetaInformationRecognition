@@ -10,7 +10,7 @@ from collections import defaultdict
 
 class DCASE2024Task4Dataset(Dataset):
     
-    def __init__(self, cfg, label_name_to_id: Dict[str, int], out_n_frames_scale: int):
+    def __init__(self, cfg, label_name_to_id: Dict[str, int], out_n_frames_scale: int, id: int = None):
         super().__init__()
         self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
@@ -26,6 +26,8 @@ class DCASE2024Task4Dataset(Dataset):
 
         for row in self.mel_specs_df.iloc:
             self.filename_to_rows[row["filename"]].append(row)
+            
+        self.id = id
 
     def __len__(self):
         return len(self.filenames)
@@ -69,4 +71,10 @@ class DCASE2024Task4Dataset(Dataset):
             label = torch.zeros(self.n_labels, 1).to(mel_spec).long()
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
-        return mel_spec, label
+        
+        output = [mel_spec, label]
+        if self.id is not None:
+            output.append(self.id)
+        
+        return tuple(output)
+

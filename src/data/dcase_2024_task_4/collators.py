@@ -13,6 +13,10 @@ def pad_to_max_len_collate_fn(samples: List[torch.tensor]):
     """
     samples: list of tensors of shape [n_mels, time]
     """
-    features, lens = collate_tensor_with_pad_to_max_len([x for x, y in samples])
-    labels, lens = collate_tensor_with_pad_to_max_len([y for x, y in samples])
-    return features, lens, labels
+    features, lens = collate_tensor_with_pad_to_max_len([x[0] for x in samples])
+    labels, lens = collate_tensor_with_pad_to_max_len([x[1] for x in samples])
+    output = [features, lens, labels]
+    if len(samples) > 0:
+        for i in range(2, len(samples[0])):
+            output.append([x[i] for x in samples])
+    return tuple(output)

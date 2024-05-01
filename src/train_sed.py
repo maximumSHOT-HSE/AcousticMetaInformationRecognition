@@ -27,6 +27,7 @@ def parse_args():
 
 
 def main(args):
+    os.makedirs(args.exp_dir, exist_ok=True)
 
     cfg = OmegaConf.load(args.train_config_yaml_path)
     shutil.copy(args.train_config_yaml_path, os.path.join(args.exp_dir, "train_config.yaml"))
@@ -39,7 +40,7 @@ def main(args):
 
     lr_monitor = LearningRateMonitor()
     model_checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(os.path.dirname(args.train_config_yaml_path), "checkpoints"),
+        dirpath=os.path.join(args.exp_dir, "checkpoints"),
         **cfg.checkpoints_saving
     )
 
