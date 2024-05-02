@@ -25,8 +25,8 @@ class MeanTeacher(pl.LightningModule):
         self.cfg = cfg
         self.net = load_class_by_config(cfg.net)
         self.teacher_net = deepcopy(self.net)
-        self.train_dl = self.build_train_dataloader(cfg.train_ds)
-        self.val_dl = self.build_val_dataloader(cfg.val_ds)
+        self.train_dl = self.build_train_dataloader(cfg.train_ds) if "train_ds" in cfg else None
+        self.val_dl = self.build_val_dataloader(cfg.val_ds) if "val_ds" in cfg else None
         self.val_steps = []
 
     def build_train_dataloader(self, cfg):
@@ -213,10 +213,12 @@ class MeanTeacher(pl.LightningModule):
         self.log_dict(val_epoch_result)
         self.val_steps = []
 
-    def on_save_checkpoint(self, checkpoint):
-        checkpoint["student"] = self.net.state_dict()
-        checkpoint["teacher"] = self.teacher_net.state_dict()
-        return checkpoint
+    def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
+        mel_spec, lens, labels, ids = batch
+        log_mel_spec = self.take_log(mel_spec)  
+        with torch.no_grad():
+            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens)  # [batch_size, n_label, T]
+        return teacher_pred_strong, lens
 
     def train_dataloader(self):
         return self.train_dl

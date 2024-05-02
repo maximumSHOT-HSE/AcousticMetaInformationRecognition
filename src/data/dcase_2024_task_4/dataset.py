@@ -10,24 +10,38 @@ from collections import defaultdict
 
 class DCASE2024Task4Dataset(Dataset):
     
-    def __init__(self, cfg, label_name_to_id: Dict[str, int], out_n_frames_scale: int, id: int = None):
+    def __init__(
+        self, 
+        cfg, 
+        label_name_to_id: Dict[str, int],
+        out_n_frames_scale: int,
+        id: int = None
+    ):
         super().__init__()
         self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
         self.mel_specs_root = os.path.join(self.root, cfg.mel_specs.dir)
-        self.mel_specs_df = pd.read_csv(os.path.join(self.root, cfg.mel_specs.meta), sep="\t")
+        self.mel_specs_df = pd.read_csv(os.path.join(self.root, cfg.mel_specs.meta), sep="\t").sort_values(by=["duration"])
         
         self.label_name_to_id = label_name_to_id
-        self.n_labels = max(self.label_name_to_id.values()) + 1
+        self.n_labels = len(self.label_name_to_id)
+        self.labels = [None for _ in range(self.n_labels)]
+        for label_name, label_id in label_name_to_id.items():
+            self.labels[label_id] = label_name
+
         self.out_n_frames_scale = out_n_frames_scale
 
-        self.filenames = list(set(self.mel_specs_df["filename"]))
+        self.filenames = list(sorted(set(self.mel_specs_df["filename"])))
         self.filename_to_rows = defaultdict(list)
 
         for row in self.mel_specs_df.iloc:
             self.filename_to_rows[row["filename"]].append(row)
             
         self.id = id
+
+    def get_meta_info(self, idx):
+        filename = self.filenames[idx]
+        return self.filename_to_rows[filename]
 
     def __len__(self):
         return len(self.filenames)
@@ -75,6 +89,6 @@ class DCASE2024Task4Dataset(Dataset):
         output = [mel_spec, label]
         if self.id is not None:
             output.append(self.id)
-        
+
         return tuple(output)
 
