@@ -15,6 +15,10 @@ model:
       batch_size: 48
       shuffle: False
 
+  postprocessing:
+    median_filter:
+      sizes: [3, 5, 7]
+
 trainer:
   accelerator: auto
   devices: 1

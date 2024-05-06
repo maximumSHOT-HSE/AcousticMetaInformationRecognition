@@ -21,8 +21,9 @@ class DCASE2024Task4Dataset(Dataset):
         self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
         self.mel_specs_root = os.path.join(self.root, cfg.mel_specs.dir)
-        self.mel_specs_df = pd.read_csv(os.path.join(self.root, cfg.mel_specs.meta), sep="\t").sort_values(by=["duration"])
-        
+        self.meta_info_tsv_path = os.path.join(self.root, cfg.mel_specs.meta)
+        self.mel_specs_df = pd.read_csv(self.meta_info_tsv_path, sep="\t").sort_values(by=["duration"])
+
         self.label_name_to_id = label_name_to_id
         self.n_labels = len(self.label_name_to_id)
         self.labels = [None for _ in range(self.n_labels)]
@@ -85,10 +86,8 @@ class DCASE2024Task4Dataset(Dataset):
             label = torch.zeros(self.n_labels, 1).to(mel_spec).long()
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
-        
         output = [mel_spec, label]
         if self.id is not None:
             output.append(self.id)
 
         return tuple(output)
-

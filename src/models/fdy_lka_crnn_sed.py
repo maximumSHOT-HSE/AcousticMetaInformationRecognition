@@ -5,15 +5,44 @@ import torch.nn.functional as F
 
 class GatedLinearUnit(nn.Module):
     """
-    TODO: add linear trainable layer https://github.com/frednam93/FDY-SED/blob/main/utils/model.py#L8
+    https://github.com/frednam93/FDY-SED/blob/main/utils/model.py#L8
     """
 
-    def __init__(self):
+    def __init__(self, dim):
         super().__init__()
+        self.linear = nn.Linear(dim, dim)
 
     def forward(self, x):
-        return x * F.sigmoid(x)
+        # x: [batch_size, C, T, F]
+        l = torch.permute(self.linear(torch.permute(x, (0, 2, 3, 1))), (0, 3, 1, 2))
+        return F.sigmoid(x) * l  # difference here
 
+
+class ContextGating(nn.Module):
+    """
+    https://github.com/frednam93/FDY-SED/blob/main/utils/model.py#L8
+    """
+
+    def __init__(self, dim):
+        super().__init__()
+        self.linear = nn.Linear(dim, dim)
+
+    def forward(self, x):
+        # x: [batch_size, C, T, F]
+        l = torch.permute(self.linear(torch.permute(x, (0, 2, 3, 1))), (0, 3, 1, 2))
+        return F.sigmoid(l) * x  # difference here
+
+
+class SoftmaxWithTemperature(nn.Module):
+    
+    def __init__(self, dim, temperature: int = 31):
+        super().__init__()
+        self.dim = dim
+        self.temperature = temperature
+
+    def forward(self, x):
+        return F.softmax(x / self.temperature, dim=self.dim)
+    
 
 class FDY(nn.Module):
     """
@@ -36,7 +65,7 @@ class FDY(nn.Module):
             nn.BatchNorm1d(n_basis_kernels),
             nn.ReLU(),  
             nn.Conv1d(in_channels=n_basis_kernels, out_channels=n_basis_kernels, kernel_size=1, bias=True),
-            nn.Softmax(dim=1)  # probability distribution along kernels axis
+            SoftmaxWithTemperature(dim=1)  # probability distribution along kernels axis
         )
 
         self.weight = nn.Parameter(
@@ -64,7 +93,61 @@ class FDY(nn.Module):
         out = (y * attn_w).sum(dim=1)  # [batch_size, C, T, F]
 
         return out
-    
+
+
+class LKAConv(nn.Module):
+
+    def __init__(self, dim):
+        super().__init__()
+        self.conv = nn.Sequential(
+            nn.Conv2d(dim, dim, 5, padding=2, groups=dim),
+            nn.Conv2d(dim, dim, 7, stride=1, padding=9, groups=dim, dilation=3),
+            nn.Conv2d(dim, dim, 1)
+        )
+
+    def forward(self, x):
+        return x * self.conv(x)
+
+
+class Attention(nn.Module):
+    def __init__(self, d_model):
+        super().__init__()
+        self.attn = nn.Sequential(
+            nn.Conv2d(d_model, d_model, 1),
+            nn.GELU(),
+            LKAConv(d_model),
+            nn.Conv2d(d_model, d_model, 1)
+        )
+
+    def forward(self, x):
+        return x + self.attn(x)
+
+
+class MLP(nn.Module):
+    def __init__(self, in_features, hidden_features=None, out_features=None):
+        super().__init__()
+        out_features = out_features or in_features
+        hidden_features = hidden_features or in_features
+        self.fc1 = nn.Conv2d(in_features, hidden_features, 1)
+        self.dwconv = nn.Conv2d(
+            in_channels=hidden_features,
+            out_channels=hidden_features,
+            kernel_size=3,
+            stride=1,
+            padding=1,
+            bias=True,
+            groups=hidden_features
+        )
+        self.act = nn.GELU()
+        self.fc2 = nn.Conv2d(hidden_features, out_features, 1)
+
+    def forward(self, x):
+        x = self.fc1(x)
+        x = self.dwconv(x)
+        x = self.act(x)
+        x = self.fc2(x)
+        return x
+
 
 class LKA(nn.Module):
     """
@@ -74,26 +157,13 @@ class LKA(nn.Module):
         super().__init__()
         self.channels = channels
         self.bn1 = nn.BatchNorm2d(channels)
-        self.conv1 = nn.Sequential(
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=1),
-            nn.GELU(),
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=5, padding=2, groups=channels),
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=7, stride=1, padding=9, groups=channels, dilation=3),
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=1)
-        )
+        self.attn = Attention(channels)
         self.bn2 = nn.BatchNorm2d(channels)
-        self.conv2 = nn.Sequential(
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=1),
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=3, padding=1, groups=channels),
-            nn.GELU(),
-            nn.Conv2d(in_channels=channels, out_channels=channels, kernel_size=1)
-        )
+        self.mlp = MLP(in_features=channels, hidden_features=channels, out_features=channels)
 
     def forward(self, x):
-        y = self.bn1(x)
-        y = self.conv1(y) * y
-        x = x + y
-        x = self.conv2(self.bn2(x))
+        x = x + self.attn(self.bn1(x))
+        x = x + self.mlp(self.bn2(x))
         return x
 
 
@@ -103,8 +173,8 @@ class FDY_LKA_Block(nn.Module):
         super().__init__()
         self.block = nn.Sequential(
             FDY(in_channels=in_channels, out_channels=out_channels, n_basis_kernels=n_basis_kernels, kernel_size=kernel_size),
-            GatedLinearUnit(),
             nn.BatchNorm2d(out_channels),
+            ContextGating(out_channels),
             LKA(channels=out_channels),
             nn.AvgPool2d(avg_kernel_size)
         )
@@ -119,23 +189,23 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
     def __init__(self, cfg):
         super().__init__()
         self.stem = nn.Sequential(
-            nn.Conv2d(in_channels=1, out_channels=32, kernel_size=3, stride=1, padding=1),
-            nn.BatchNorm2d(32),
-            GatedLinearUnit(),
+            nn.Conv2d(in_channels=1, out_channels=16, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(16),
+            GatedLinearUnit(16),
             nn.AvgPool2d(kernel_size=2)
         )
 
         self.fdy_lka_blocks = nn.Sequential(
-            FDY_LKA_Block(in_channels=32, out_channels=64, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(2, 2)),
+            FDY_LKA_Block(in_channels=16, out_channels=32, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(2, 2)),
+            FDY_LKA_Block(in_channels=32, out_channels=64, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
             FDY_LKA_Block(in_channels=64, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=128, out_channels=256, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=256, out_channels=256, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=256, out_channels=256, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=256, out_channels=256, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
+            FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
+            FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
+            FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
         )
         
-        self.rnn = nn.GRU(input_size=256, hidden_size=256, num_layers=2, batch_first=True, bidirectional=True)
-        self.fc = nn.Sequential(nn.Linear(512, 10), nn.Sigmoid())
+        self.rnn = nn.GRU(input_size=128, hidden_size=128, num_layers=2, batch_first=True, bidirectional=True)
+        self.fc = nn.Sequential(nn.Linear(256, 10), nn.Sigmoid())
 
     def forward(self, mel_spec: torch.tensor, lens: torch.tensor) -> torch.tensor:
         """
@@ -145,7 +215,7 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         """
         x = mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
         x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
-        x = self.stem(x)
+        x = self.stem(x)  # [batch_size, C, T, F]
 
         x = self.fdy_lka_blocks(x)  # [batch_size, C, T, 1]
         x = x.squeeze(dim=-1)  # [batch_size, C, T]

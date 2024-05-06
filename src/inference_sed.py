@@ -14,6 +14,7 @@ import pytorch_lightning as pl
 import torch
 import shutil
 import sed_scores_eval
+from scipy.ndimage import median_filter
 
 
 def get_parser():
@@ -34,7 +35,7 @@ def main(args):
     cfg = OmegaConf.load(args.inference_config_yaml_path)
     shutil.copy(args.inference_config_yaml_path, os.path.join(args.out_dir, "inference_config.yaml"))
     
-    model = load_class_by_config(cfg.model) 
+    model = load_class_by_config(cfg.model)
 
     trainer = pl.Trainer(**cfg.trainer)
     predictions = trainer.predict(
@@ -46,12 +47,13 @@ def main(args):
     # print(model.val_dataloader().dataset.datasets[-1].filenames)
 
     # x = predictions[0]
-    # # print(x)
+    # print(x)
     # torch.save(x, "pred.pt")
+    # exit(0)
 
     # predictions = [torch.load("pred.pt")]
     predictions = [
-        np.transpose(pred_strong, (1, 0))[:T, :].numpy()
+        np.transpose(pred_strong[:, :T].numpy(), (1, 0))  # [T, n_labels]
         for batch_preds_strong, lens in predictions 
         for pred_strong, T in zip(batch_preds_strong, lens)
     ]
@@ -65,23 +67,26 @@ def main(args):
     scores_dir = os.path.join(args.out_dir, "scores")
     os.makedirs(scores_dir, exist_ok=True)
     for part_name in model.val_datasets_part_names:
-        part_scores_dir = os.path.join(scores_dir, part_name)
-        os.makedirs(part_scores_dir, exist_ok=True)
+        for median_filter_size in cfg.postprocessing.median_filter.sizes:
+            part_scores_dir = os.path.join(scores_dir, part_name, f"median_filter_{median_filter_size}")
+            os.makedirs(part_scores_dir, exist_ok=True)
 
     labels = model.val_dataloader().dataset.datasets[0].labels
-    
-    for arr, (rows, part_name) in tqdm(zip(predictions, meta_infos), total=len(predictions), desc="saving scores"):
-        part_scores_dir = os.path.join(scores_dir, part_name)
-        T = arr.shape[0]
-        duration = rows[0]["duration"]
-        filename = rows[0]["filename"]
-        sed_scores_eval.io.write_sed_scores(
-            arr,
-            os.path.splitext(os.path.join(part_scores_dir, filename))[0] + ".tsv",
-            timestamps=np.arange(T + 1) * duration / T,
-            event_classes=labels
-        )
-    
+
+    for median_filter_size in cfg.postprocessing.median_filter.sizes:
+        for arr, (rows, part_name) in tqdm(zip(predictions, meta_infos), total=len(predictions), desc="saving scores"):
+            arr = median_filter(arr, size=(median_filter_size, 1))
+            part_scores_dir = os.path.join(scores_dir, part_name, f"median_filter_{median_filter_size}")
+            T = arr.shape[0]
+            duration = rows[0]["duration"]
+            filename = rows[0]["filename"]
+            sed_scores_eval.io.write_sed_scores(
+                arr,
+                os.path.splitext(os.path.join(part_scores_dir, filename))[0] + ".tsv",
+                timestamps=np.arange(T + 1) * duration / T,
+                event_classes=labels
+            )
+
 
 if __name__ == "__main__":
     args = parse_args()

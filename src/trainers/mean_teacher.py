@@ -13,6 +13,10 @@ from torchaudio.transforms import AmplitudeToDB
 import torch.nn.functional as F
 from copy import deepcopy
 from torchmetrics.classification import BinaryF1Score
+import sed_scores_eval
+import tempfile
+from sed_scores_eval import collar_based, intersection_based
+from scipy.ndimage import median_filter
 
 
 class MeanTeacher(pl.LightningModule):
@@ -28,6 +32,8 @@ class MeanTeacher(pl.LightningModule):
         self.train_dl = self.build_train_dataloader(cfg.train_ds) if "train_ds" in cfg else None
         self.val_dl = self.build_val_dataloader(cfg.val_ds) if "val_ds" in cfg else None
         self.val_steps = []
+        
+        self.self_sup_weight_scheduler = load_class_by_args(cfg.self_sup_weight_scheduler)
 
     def build_train_dataloader(self, cfg):
         data_cfg = OmegaConf.load(cfg.data_config_path)
@@ -66,12 +72,12 @@ class MeanTeacher(pl.LightningModule):
         )
 
     def configure_optimizers(self):
-        optimizer = load_class_by_args(self.cfg.optimizer, add_args={"params": self.net.parameters()})
-        lr_scheduler = load_class_by_args(self.cfg.lr_scheduler, add_args={"optimizer": optimizer})
+        self.optimizer = load_class_by_args(self.cfg.optimizer, add_args={"params": self.net.parameters()})
+        self.lr_scheduler = load_class_by_args(self.cfg.lr_scheduler, add_args={"optimizer": optimizer})
         opts = {
-            "optimizer": optimizer,
+            "optimizer": self.optimizer,
             "lr_scheduler": {
-                "scheduler": lr_scheduler,
+                "scheduler": self.lr_scheduler,
                 "interval": "step"
             }
         }
@@ -83,7 +89,7 @@ class MeanTeacher(pl.LightningModule):
     def take_log(self, mels):
         amp_to_db = AmplitudeToDB(stype="amplitude")
         amp_to_db.amin = 1e-5
-        return amp_to_db(mels).clamp(min=-50, max=80) / 130  # 80 - (-50) = 130
+        return amp_to_db(mels).clamp(min=-50, max=80) / 20
 
     def training_step(self, batch, batch_indx):
         # print("training_step")
@@ -128,10 +134,11 @@ class MeanTeacher(pl.LightningModule):
         
         self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
         
-        weight = 1  # TODO: make weight be depended on the number of training steps
-        
+        weight = self.self_sup_weight_scheduler.get_value()
+
         tot_loss = supervised_loss + self_supervised_loss * weight
-        
+
+        self.log("train/self_sup_weight", weight)
         self.log("train/student/strong_loss", student_strong_loss)
         self.log("train/student/weak_loss", student_weak_loss)
         self.log("train/supervised_loss", supervised_loss)
@@ -146,21 +153,27 @@ class MeanTeacher(pl.LightningModule):
         self.log("train/tot_loss", tot_loss)
 
         return tot_loss
+    
+    def lr_scheduler_step(self, scheduler, optimizer_idx, metric):
+        self.lr_scheduler.step()
+        self.self_sup_weight_scheduler.step()
 
-    def update_ema(self, alpha, model, ema_model):
+    def update_ema(self, alpha, global_step, model, ema_model):
+        alpha = min(1 - 1 / (global_step + 1), alpha)
         for model_params, ema_params in zip(model.parameters(), ema_model.parameters()):
             ema_params.data.mul_(alpha).add_(model_params.data, alpha=1 - alpha)
 
     def on_before_zero_grad(self, *args, **kwargs):
         self.update_ema(
             self.cfg.ema_factor,
+            self.self_sup_weight_scheduler.current_step,
             self.net,
             self.teacher_net,
         )
 
     def validation_step(self, batch, batch_indx):
         mel_spec, lens, labels, ids = batch
-        log_mel_spec = self.take_log(mel_spec)  
+        log_mel_spec = self.take_log(mel_spec)
         with torch.no_grad():
             student_pred_strong, _ = self.net(log_mel_spec, lens)   
             # strong: [batch_size, n_labels, T]
@@ -173,26 +186,30 @@ class MeanTeacher(pl.LightningModule):
             teacher_strong_loss = teacher_strong_loss.mean(dim=2).mean(dim=1)
 
             val_step_result = {
-                "val/student/strong_loss": student_strong_loss,
-                "val/student/strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
+                "val_student_strong_loss": student_strong_loss,
+                "val_student_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
                     preds=student_pred_strong,
                     target=labels
                 ),
-                "val/teacher/strong_loss": teacher_strong_loss,
-                "val/teacher/strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
+                "val_teacher_strong_loss": teacher_strong_loss,
+                "val_teacher_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
                     preds=teacher_pred_strong,
                     target=labels
                 ),
-                "ids": torch.tensor(ids).long()
+                "ids": torch.tensor(ids).long(),
+                "student_pred_strong": student_pred_strong,
+                "teacher_pred_strong": teacher_pred_strong,
+                "lens": lens
             }
 
             self.val_steps.append(val_step_result)
 
     def on_validation_epoch_end(self):
         val_epoch_result = {}
+
         if len(self.val_steps) > 0:
             for metric_name in self.val_steps[0].keys():
-                if metric_name == "ids":
+                if not metric_name.startswith("val_"):
                     continue
                 for i in range(-1, len(self.val_datasets_list)):
                     part_name = "all" if i == -1 else self.val_datasets_part_names[i]
@@ -200,16 +217,84 @@ class MeanTeacher(pl.LightningModule):
                         x[metric_name][(x["ids"] == i) | (i == -1)].reshape(-1)  # [batch_size']
                         for x in self.val_steps
                     ]
-                    # print("=" * 20)
-                    # print("part_name", part_name, "metric_name", metric_name)
-                    # for x in self.val_steps:
-                        # print("ids", x["ids"])
-                    # for x in batch_values:
-                        # print(x.sum(), x.shape)
-                    # print("=" * 20)
                     val_epoch_result[f"{metric_name}/{part_name}"] = sum(
                         x.sum() for x in batch_values
                     ) / sum(x.shape[0] for x in batch_values)
+
+        if not self.trainer.sanity_checking:
+            for predictor in ["student", "teacher"]:
+                for part_id, part_name in enumerate(self.val_datasets_part_names):
+                    ground_truth_tsv_path = self.val_datasets_list[part_id].meta_info_tsv_path
+                    for median_filter_size in self.cfg.postprocessing.median_filter.sizes:
+                        with tempfile.TemporaryDirectory() as tmpdirname:
+                            durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
+                            self.val_datasets_list[part_id].mel_specs_df[["filename", "duration"]].drop_duplicates().to_csv(durations_tsv_path, sep="\t")
+                            scores_dir = os.path.join(tmpdirname, "scores")
+                            os.makedirs(scores_dir, exist_ok=True)
+
+                            arrs = []
+                            for val_step in self.val_steps:
+                                for sample_strong_pred, T, sample_id in zip(val_step[f"{predictor}_pred_strong"], val_step["lens"], val_step["ids"]):
+                                    if sample_id != part_id:
+                                        continue
+                                    arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
+                                    arrs.append(arr)
+
+                            labels = self.val_datasets_list[part_id].labels
+
+                            for i, arr in enumerate(arrs):
+                                meta_info = self.val_datasets_list[part_id].get_meta_info(i)[0]  # any row
+                                T = arr.shape[0]
+                                sed_scores_eval.io.write_sed_scores(
+                                    arr,
+                                    os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
+                                    timestamps=np.arange(T + 1) * meta_info["duration"] / T,
+                                    event_classes=labels
+                                )
+
+                            psds, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
+                                scores=scores_dir,
+                                ground_truth=ground_truth_tsv_path,
+                                audio_durations=durations_tsv_path, 
+                                dtc_threshold=0.7, 
+                                gtc_threshold=0.7,
+                                alpha_st=1,
+                                alpha_ct=0,
+                                unit_of_time='second',
+                                max_efpr=100,
+                            )
+
+                            val_epoch_result[f"val_{predictor}_psds_median_filter_size_{median_filter_size}/{part_name}"] = psds
+                            
+                            f_best, p_best, r_best, thresholds_best, stats_best = collar_based.best_fscore(
+                                scores=scores_dir,
+                                ground_truth=ground_truth_tsv_path,
+                                onset_collar=0.2,  # 200 ms
+                                offset_collar=0.2,  # 200 ms
+                                offset_collar_rate=0.2,
+                                time_decimals=30,
+                            )
+                            collar_based_metrics = collar_based.reference.metrics(
+                                scores=scores_dir,
+                                ground_truth=ground_truth_tsv_path,
+                                threshold=thresholds_best,
+                                collar=0.2,
+                                offset_collar_rate=0.2,
+                            )
+                            class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
+                            avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
+                            
+                            print("LOG", predictor, part_name, median_filter_size, flush=True)
+
+                            for metric_name, avg_metric_value in avg_metrics.items():
+                                if metric_name in avg_metric_value:
+                                    val_epoch_result[f"val_{predictor}_{metric_name}_{median_filter_size}/{part_name}"] = avg_metric_value[metric_name]
+                            
+                            for label, label_metrics in class_wise_metrics.items():
+                                for metric_name, metric_value in label_metrics.items():
+                                    if metric_name in metric_value:
+                                        val_epoch_result[f"val_{predictor}_{metric_name}_{median_filter_size}_{label}/{part_name}"] = metric_value[metric_name]
+
         self.log_dict(val_epoch_result)
         self.val_steps = []
 
