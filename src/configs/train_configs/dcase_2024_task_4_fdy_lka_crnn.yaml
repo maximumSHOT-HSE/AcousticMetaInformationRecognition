@@ -7,6 +7,10 @@ model:
   net:
     class_name: src.models.fdy_lka_crnn_sed.FDY_LKA_CRNN_SED_Model
 
+  augs:      
+    mixup:
+      p: 0.5
+
   train_ds:
     data_config_path: src/configs/data_configs/dcase_2024_task_4_train_data_config.yaml
     out_n_frames_scale: *out_n_frames_scale
@@ -34,13 +38,14 @@ model:
     weight_decay: 0.001
 
   lr_scheduler:
-    class_name: torch.optim.lr_scheduler.CosineAnnealingLR
-    eta_min: 1e-6
-    T_max: 100000
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 5000
+    exp_factor: -5
+    max_value: 1e-3
 
   self_sup_weight_scheduler:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
-    ramp_up_steps: 50
+    ramp_up_steps: 5000
     exp_factor: -5
     max_value: 2
 

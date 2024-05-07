@@ -14,8 +14,8 @@ class GatedLinearUnit(nn.Module):
 
     def forward(self, x):
         # x: [batch_size, C, T, F]
-        l = torch.permute(self.linear(torch.permute(x, (0, 2, 3, 1))), (0, 3, 1, 2))
-        return F.sigmoid(x) * l  # difference here
+        lx = torch.permute(self.linear(torch.permute(x, (0, 2, 3, 1))), (0, 3, 1, 2))
+        return F.sigmoid(x) * lx  # difference here
 
 
 class ContextGating(nn.Module):
@@ -29,8 +29,8 @@ class ContextGating(nn.Module):
 
     def forward(self, x):
         # x: [batch_size, C, T, F]
-        l = torch.permute(self.linear(torch.permute(x, (0, 2, 3, 1))), (0, 3, 1, 2))
-        return F.sigmoid(l) * x  # difference here
+        lx = torch.permute(self.linear(torch.permute(x, (0, 2, 3, 1))), (0, 3, 1, 2))
+        return F.sigmoid(lx) * x  # difference here
 
 
 class SoftmaxWithTemperature(nn.Module):
@@ -145,7 +145,9 @@ class MLP(nn.Module):
         x = self.fc1(x)
         x = self.dwconv(x)
         x = self.act(x)
+        x = F.dropout(x, p=0.1)
         x = self.fc2(x)
+        x = F.dropout(x, p=0.1)
         return x
 
 
@@ -161,9 +163,13 @@ class LKA(nn.Module):
         self.bn2 = nn.BatchNorm2d(channels)
         self.mlp = MLP(in_features=channels, hidden_features=channels, out_features=channels)
 
+        self.attn_scale = nn.Parameter(torch.full(size=(1, channels, 1, 1), fill_value=0.01), requires_grad=True)
+        self.mlp_scale = nn.Parameter(torch.full(size=(1, channels, 1, 1), fill_value=0.01), requires_grad=True)
+
     def forward(self, x):
-        x = x + self.attn(self.bn1(x))
-        x = x + self.mlp(self.bn2(x))
+        # x: [batch_size, C, T, F]
+        x = x + self.attn(self.bn1(x)) * self.attn_scale
+        x = x + self.mlp(self.bn2(x)) * self.mlp_scale
         return x
 
 
@@ -206,6 +212,8 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         
         self.rnn = nn.GRU(input_size=128, hidden_size=128, num_layers=2, batch_first=True, bidirectional=True)
         self.fc = nn.Sequential(nn.Linear(256, 10), nn.Sigmoid())
+        
+        self.attn_fc = nn.Sequential(nn.Linear(256, 10), nn.Softmax(dim=1))  # 1 is the time axis
 
     def forward(self, mel_spec: torch.tensor, lens: torch.tensor) -> torch.tensor:
         """
@@ -222,9 +230,17 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
         x = self.rnn(x)[0]
-        x = self.fc(x)  # [batch_size, T, n_labels]
+        x = F.dropout(x, p=0.5)  # [batch_size, T, F]
 
-        strong_pred = torch.permute(x, (0, 2, 1))  # [batch_size, n_labels, T]
-        weak_pred = strong_pred.mean(dim=2)  # [batch_size, n_labels]
+        strong_pred = self.fc(x)  # [batch_size, T, n_labels]
+        strong_pred = torch.permute(strong_pred, (0, 2, 1))  # [batch_size, n_labels, T]
+        
+        # self attention for weak predictions
+        attn = self.attn_fc(x)  # [batch_size, T, n_labels]
+        attn = torch.permute(attn, (0, 2, 1))  # [batch_size, n_labels, T]
+        weak_pred = (strong_pred * attn).sum(dim=2)  # [batch_size, n_labels]
+
+        strong_pred = torch.clamp(strong_pred, min=0, max=1)
+        weak_pred = torch.clamp(weak_pred, min=0, max=1)
 
         return strong_pred, weak_pred

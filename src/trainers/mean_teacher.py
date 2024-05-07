@@ -17,6 +17,7 @@ import sed_scores_eval
 import tempfile
 from sed_scores_eval import collar_based, intersection_based
 from scipy.ndimage import median_filter
+from src.data.augs import mixup
 
 
 class MeanTeacher(pl.LightningModule):
@@ -73,7 +74,7 @@ class MeanTeacher(pl.LightningModule):
 
     def configure_optimizers(self):
         self.optimizer = load_class_by_args(self.cfg.optimizer, add_args={"params": self.net.parameters()})
-        self.lr_scheduler = load_class_by_args(self.cfg.lr_scheduler, add_args={"optimizer": optimizer})
+        self.lr_scheduler = load_class_by_args(self.cfg.lr_scheduler, add_args={"optimizer": self.optimizer})
         opts = {
             "optimizer": self.optimizer,
             "lr_scheduler": {
@@ -99,22 +100,30 @@ class MeanTeacher(pl.LightningModule):
         # lens: [batch_size]
         # labels: [batch_size, n_labels, T_out]
         batch_size = mel_spec.shape[0]
-        
+
         synth_start, weak_start, unlabel_start = [0] + np.cumsum(self.train_batch_sizes)[:-1].tolist()
-        
+
         synth_mask = torch.zeros(batch_size).to(mel_spec).bool()
         weak_mask = torch.zeros(batch_size).to(mel_spec).bool()
         unlabel_mask = torch.zeros(batch_size).to(mel_spec).bool()
-        
+
         synth_mask[synth_start: weak_start] = 1
         weak_mask[weak_start: unlabel_start] = 1
         unlabel_mask[unlabel_start:] = 1
+        
+        log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
+
+        if "mixup" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixup.p:
+            poses = [synth_start, weak_start, unlabel_start, batch_size]
+            for i in range(1, len(poses)):
+                log_mel_spec, labels = mixup(
+                    [log_mel_spec, labels],
+                    shuffle_segment=(poses[i - 1], poses[i])
+                )
 
         labels_weak = labels[weak_mask][:, :, 0]  # [batch_size, n_labels]
         labels_strong = labels[synth_mask]        # [batch_size, n_labels, T_out]
-        
-        log_mel_spec = self.take_log(mel_spec)
-        
+
         student_pred_strong, student_pred_weak = self.net(log_mel_spec, lens)
         # strong: [batch_size, n_labels, T]
         # weak: [batch_size, n_labels]
@@ -134,27 +143,26 @@ class MeanTeacher(pl.LightningModule):
         
         self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
         
-        weight = self.self_sup_weight_scheduler.get_value()
+        weight = self.self_sup_weight_scheduler._get_lr()
 
         tot_loss = supervised_loss + self_supervised_loss * weight
 
         self.log("train/self_sup_weight", weight)
         self.log("train/student/strong_loss", student_strong_loss)
         self.log("train/student/weak_loss", student_weak_loss)
-        self.log("train/supervised_loss", supervised_loss)
-        
+        # self.log("train/student/weak_f1_score", BinaryF1Score()(student_pred_weak[weak_mask].cpu(), labels_weak.cpu()))
         self.log("train/teacher/strong_loss", teacher_strong_loss)
         self.log("train/teacher/weak_loss", teacher_weak_loss)
-        
+        # self.log("train/teacher/weak_f1_score", BinaryF1Score()(teacher_pred_weak[weak_mask].cpu(), labels_weak.cpu()))
+        self.log("train/supervised_loss", supervised_loss)
         self.log("train/self_supervised_strong_loss", self_supervised_strong_loss)
         self.log("train/self_supervised_weak_loss", self_supervised_weak_loss)
         self.log("train/self_supervised_loss", self_supervised_loss)
-        
         self.log("train/tot_loss", tot_loss)
 
         return tot_loss
-    
-    def lr_scheduler_step(self, scheduler, optimizer_idx, metric):
+
+    def lr_scheduler_step(self, *args, **kwargs):
         self.lr_scheduler.step()
         self.self_sup_weight_scheduler.step()
 
@@ -174,24 +182,18 @@ class MeanTeacher(pl.LightningModule):
     def validation_step(self, batch, batch_indx):
         mel_spec, lens, labels, ids = batch
         log_mel_spec = self.take_log(mel_spec)
+        # mel_spec: [batch_size, n_mels, T_in]
+        # lens: [batch_size]
+        # labels: [batch_size, n_labels, T_out]
         with torch.no_grad():
-            student_pred_strong, _ = self.net(log_mel_spec, lens)   
-            # strong: [batch_size, n_labels, T]
-            student_strong_loss = F.binary_cross_entropy(input=student_pred_strong, target=labels, reduction="none").detach().cpu()
-            student_strong_loss = student_strong_loss.mean(dim=2).mean(dim=1)
-            # loss: [batch_size]
-
-            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens)
-            teacher_strong_loss = F.binary_cross_entropy(input=teacher_pred_strong, target=labels, reduction="none").detach().cpu()
-            teacher_strong_loss = teacher_strong_loss.mean(dim=2).mean(dim=1)
+            student_pred_strong, _ = self.net(log_mel_spec, lens)  # [batch_size, n_labels, T] 
+            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens)  # [batch_size, n_labels, T]
 
             val_step_result = {
-                "val_student_strong_loss": student_strong_loss,
                 "val_student_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
                     preds=student_pred_strong,
                     target=labels
                 ),
-                "val_teacher_strong_loss": teacher_strong_loss,
                 "val_teacher_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
                     preds=teacher_pred_strong,
                     target=labels
@@ -255,8 +257,8 @@ class MeanTeacher(pl.LightningModule):
                             psds, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
                                 scores=scores_dir,
                                 ground_truth=ground_truth_tsv_path,
-                                audio_durations=durations_tsv_path, 
-                                dtc_threshold=0.7, 
+                                audio_durations=durations_tsv_path,
+                                dtc_threshold=0.7,
                                 gtc_threshold=0.7,
                                 alpha_st=1,
                                 alpha_ct=0,

@@ -34,20 +34,20 @@ def main(args):
                 durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
                 df[["filename", "duration"]].drop_duplicates().to_csv(durations_tsv_path, sep="\t", index=False)
 
-                # psds, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
-                #     scores=scores_dir,
-                #     ground_truth=ground_truth_tsv_path,
-                #     audio_durations=durations_tsv_path, 
-                #     dtc_threshold=0.7, 
-                #     gtc_threshold=0.7,
-                #     alpha_st=1,
-                #     alpha_ct=0,
-                #     unit_of_time='second',
-                #     max_efpr=100,
-                # )
+                psds, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
+                    scores=scores_dir,
+                    ground_truth=ground_truth_tsv_path,
+                    audio_durations=durations_tsv_path, 
+                    dtc_threshold=0.7, 
+                    gtc_threshold=0.7,
+                    alpha_st=1,
+                    alpha_ct=0,
+                    unit_of_time='second',
+                    max_efpr=100,
+                )
 
                 print(f"PART = {part_name} | median_filter_size = {median_filter_size}")
-                # print(f"PSDS: {psds}")
+                print(f"PSDS: {psds}")
                 
                 f_best, p_best, r_best, thresholds_best, stats_best = collar_based.best_fscore(
                     scores=scores_dir,
@@ -57,7 +57,7 @@ def main(args):
                     offset_collar_rate=0.2,
                     time_decimals=30,
                 )
-            
+
                 collar_based_metrics = collar_based.reference.metrics(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
@@ -65,16 +65,8 @@ def main(args):
                     collar=0.2,
                     offset_collar_rate=0.2,
                 )
-                
-                # print(collar_based_metrics)
-                
-                # x = collar_based_metrics.results_class_wise_metrics()
-                x = collar_based_metrics.results_class_wise_average_metrics()
 
-                with open("tmp2.json", "w") as fd:
-                    json.dump(x, fd, indent=2)
-
-                exit(0)
+                print(collar_based_metrics)
 
 
 if __name__ == "__main__":
