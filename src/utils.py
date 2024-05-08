@@ -1,4 +1,5 @@
 from copy import deepcopy
+from omegaconf.listconfig import ListConfig
 
 
 def load_class_by_path(path):
@@ -17,3 +18,22 @@ def load_class_by_args(config, add_args={}):
     for k, v in add_args.items():
         args[k] = v
     return load_class_by_path(config.class_name)(**args)
+
+
+def ovveride_key(cfg, key, value):
+    path = key.split(".")
+    if len(path) == 1:
+        if isinstance(cfg[path[0]], ListConfig):
+            t = type(cfg[path[0]][0])
+            cfg[path[0]] = [t(x) for x in value[1:-1].split(",")]
+        else:
+            cfg[path[0]] = type(cfg[path[0]])(value)
+    else:
+        cfg[path[0]] = ovveride_key(cfg[path[0]], ".".join(path[1:]), value)
+    return cfg
+
+
+def override_config(cfg, overrides: dict):
+    for k, v in overrides.items():
+        cfg = ovveride_key(cfg, k, v)
+    return cfg

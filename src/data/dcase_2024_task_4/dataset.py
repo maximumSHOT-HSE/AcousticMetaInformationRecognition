@@ -25,7 +25,7 @@ class DCASE2024Task4Dataset(Dataset):
         self.mel_specs_df = pd.read_csv(self.meta_info_tsv_path, sep="\t").sort_values(by=["duration"])
 
         self.label_name_to_id = label_name_to_id
-        self.n_labels = len(self.label_name_to_id)
+        self.n_labels = max(self.label_name_to_id.values()) + 1  # some of the keys may be mapped into the same class
         self.labels = [None for _ in range(self.n_labels)]
         for label_name, label_id in label_name_to_id.items():
             self.labels[label_id] = label_name
