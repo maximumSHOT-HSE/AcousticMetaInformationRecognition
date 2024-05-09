@@ -6,6 +6,7 @@ model:
   out_n_frames_scale: &out_n_frames_scale 4
   net:
     class_name: src.models.fdy_lka_crnn_sed.FDY_LKA_CRNN_SED_Model
+    use_embeddings: false
 
   val_ds:
     data_config_path: src/configs/data_configs/dcase_2024_task_4_validation_data_config.yaml
@@ -15,9 +16,15 @@ model:
       batch_size: 48
       shuffle: False
 
+  self_sup_weight_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 5000
+    exp_factor: -5
+    max_value: 2
+
   postprocessing:
     median_filter:
-      sizes: [3, 5, 7]
+      sizes: [9, 11, 15, 30]
 
 trainer:
   accelerator: auto

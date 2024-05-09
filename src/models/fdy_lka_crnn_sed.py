@@ -192,8 +192,11 @@ class FDY_LKA_Block(nn.Module):
 
 class FDY_LKA_CRNN_SED_Model(nn.Module):
 
-    def __init__(self, cfg):
+    def __init__(self, use_embeddings: bool = False):
         super().__init__()
+        
+        self.use_embeddings = use_embeddings
+        
         self.stem = nn.Sequential(
             nn.Conv2d(in_channels=1, out_channels=16, kernel_size=3, stride=1, padding=1),
             nn.BatchNorm2d(16),
@@ -210,24 +213,34 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
             FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
         )
         
+        if self.use_embeddings:
+            self.proj = nn.Linear(768 + 128, 128)
+
         self.rnn = nn.GRU(input_size=128, hidden_size=128, num_layers=2, batch_first=True, bidirectional=True)
         self.fc = nn.Sequential(nn.Linear(256, 10), nn.Sigmoid())
         
         self.attn_fc = nn.Sequential(nn.Linear(256, 10), nn.Softmax(dim=1))  # 1 is the time axis
 
-    def forward(self, mel_spec: torch.tensor, lens: torch.tensor) -> torch.tensor:
+    def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor, embeddings: torch.tensor = None) -> torch.tensor:
         """
-        mel_spec: tensor of shape [batch_size, n_mels, T]
+        log_mel_spec: tensor of shape [batch_size, n_mels, T]
         lens: tensor of shape [batch_size] contains number of frames for each of the 
               given mel-spectrogram 
+        embedding: [batch_size, F, T]
         """
-        x = mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
+        x = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
         x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
         x = self.stem(x)  # [batch_size, C, T, F]
 
         x = self.fdy_lka_blocks(x)  # [batch_size, C, T, 1]
         x = x.squeeze(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
+
+        if self.use_embeddings:
+            embeddings = F.interpolate(embeddings, size=x.shape[1], mode="linear")  # [batch_size, F, T]
+            embeddings = torch.transpose(embeddings, 1, 2)  # [batch_size, T, F]
+            x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F + emb_dim]
+            x = self.proj(x)  # [batch_size, T, emb_dim]
 
         x = self.rnn(x)[0]
         x = F.dropout(x, p=0.5)  # [batch_size, T, F]

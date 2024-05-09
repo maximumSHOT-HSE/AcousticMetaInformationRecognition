@@ -67,13 +67,13 @@ def main(args):
     scores_dir = os.path.join(args.out_dir, "scores")
     os.makedirs(scores_dir, exist_ok=True)
     for part_name in model.val_datasets_part_names:
-        for median_filter_size in cfg.postprocessing.median_filter.sizes:
+        for median_filter_size in cfg.model.postprocessing.median_filter.sizes:
             part_scores_dir = os.path.join(scores_dir, part_name, f"median_filter_{median_filter_size}")
             os.makedirs(part_scores_dir, exist_ok=True)
 
     labels = model.val_dataloader().dataset.datasets[0].labels
 
-    for median_filter_size in cfg.postprocessing.median_filter.sizes:
+    for median_filter_size in cfg.model.postprocessing.median_filter.sizes:
         for arr, (rows, part_name) in tqdm(zip(predictions, meta_infos), total=len(predictions), desc="saving scores"):
             arr = median_filter(arr, size=(median_filter_size, 1))
             part_scores_dir = os.path.join(scores_dir, part_name, f"median_filter_{median_filter_size}")

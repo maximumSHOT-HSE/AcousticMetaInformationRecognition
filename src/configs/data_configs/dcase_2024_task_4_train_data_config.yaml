@@ -18,6 +18,9 @@ parts:
     mel_specs:
       meta: desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.tsv
       dir: desed_v2/out/mel_specs/train/synthetic21_train/soundscapes
+    embeddings:
+      meta: desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.beats_embeddings.tsv
+      dir: desed_v2/out/beats_embeddings/train/synthetic21_train/soundscapes
     type: strong
 
   weak:
@@ -27,6 +30,9 @@ parts:
     mel_specs:
       meta: desed_v2/out/metadata/train/weak.filtered.features.tsv
       dir: desed_v2/out/mel_specs/train/weak
+    embeddings:
+      meta: desed_v2/out/metadata/train/weak.filtered.features.beats_embeddings.tsv
+      dir: desed_v2/out/beats_embeddings/train/weak
     type: weak
 
   unlabel_in_domain:
@@ -36,6 +42,9 @@ parts:
     mel_specs:
       meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.tsv
       dir: desed_v2/out/mel_specs/train/unlabel_in_domain
+    embeddings:
+      meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.beats_embeddings.tsv
+      dir: desed_v2/out/beats_embeddings/train/unlabel_in_domain
     type: unlabel
 
   # soft:

@@ -1,0 +1,4 @@
+emb_model:
+  class_name: src.embedding_models.beats_emb_model.BEATsEmbeddingModel
+  checkpoint_path: null
+  sr: 16000  # 16 kHz

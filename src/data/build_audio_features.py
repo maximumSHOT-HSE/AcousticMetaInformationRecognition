@@ -45,7 +45,7 @@ def build_mel_spectrogram(wav_path: str) -> torch.tensor:
     return mel_spec
 
 
-def F(params):
+def FUNC(params):
     wav_path, mel_spec_path = params
     mel_spec = build_mel_spectrogram(wav_path)
     os.makedirs(os.path.dirname(mel_spec_path), exist_ok=True)
@@ -66,7 +66,7 @@ def main(args):
         mel_spec_path = os.path.join(args.tgt_features_dir_path, row["features_filename"])
         params.append((wav_path, mel_spec_path))
 
-    process_map(F, params, max_workers=args.n_threads, chunksize=1)
+    process_map(FUNC, params, max_workers=args.n_threads, chunksize=1)
     df.to_csv(args.tgt_features_manifest_tsv_path, sep="\t", index=False)
 
 

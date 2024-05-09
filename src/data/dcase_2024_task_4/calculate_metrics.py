@@ -6,7 +6,7 @@ import json
 import sys
 import argparse
 import sed_eval
-from sed_scores_eval import collar_based, intersection_based
+from sed_scores_eval import collar_based, intersection_based, segment_based
 from omegaconf import OmegaConf
 from src.utils import load_class_by_config
 import tempfile
@@ -34,7 +34,7 @@ def main(args):
                 durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
                 df[["filename", "duration"]].drop_duplicates().to_csv(durations_tsv_path, sep="\t", index=False)
 
-                psds, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
+                psds1, _, _, _ = intersection_based.psds(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
                     audio_durations=durations_tsv_path, 
@@ -45,10 +45,24 @@ def main(args):
                     unit_of_time='second',
                     max_efpr=100,
                 )
+                
+                psds2, _, _, _ = intersection_based.psds(
+                    scores=scores_dir,
+                    ground_truth=ground_truth_tsv_path,
+                    audio_durations=durations_tsv_path, 
+                    dtc_threshold=0.1, 
+                    gtc_threshold=0.1,
+                    alpha_st=1,
+                    cttc_threshold=0.3,
+                    alpha_ct=0.5,
+                    unit_of_time='second',
+                    max_efpr=100,
+                )
 
                 print(f"PART = {part_name} | median_filter_size = {median_filter_size}")
-                print(f"PSDS: {psds}")
-                
+                print(f"PSDS1: {psds1}")
+                print(f"PSDS2: {psds2}")
+
                 f_best, p_best, r_best, thresholds_best, stats_best = collar_based.best_fscore(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
@@ -67,6 +81,15 @@ def main(args):
                 )
 
                 print(collar_based_metrics)
+                
+                segment_based_metrics = segment_based.reference.metrics(
+                    scores=scores_dir,
+                    ground_truth=ground_truth_tsv_path,
+                    threshold=thresholds_best,
+                    segment_length=1.
+                )
+
+                print(segment_based_metrics)
 
 
 if __name__ == "__main__":

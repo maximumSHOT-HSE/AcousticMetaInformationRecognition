@@ -24,11 +24,11 @@ class MeanTeacher(pl.LightningModule):
     """
     Mean-Teacher based on https://github.com/DCASE-REPO/DESED_task/blob/master/recipes/dcase2023_task4_baseline/local/sed_trainer.py
     """
-    
+
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
-        self.net = load_class_by_config(cfg.net)
+        self.net = load_class_by_args(cfg.net)
         self.teacher_net = deepcopy(self.net)
         self.train_dl = self.build_train_dataloader(cfg.train_ds) if "train_ds" in cfg else None
         self.val_dl = self.build_val_dataloader(cfg.val_ds) if "val_ds" in cfg else None
@@ -95,7 +95,11 @@ class MeanTeacher(pl.LightningModule):
     def training_step(self, batch, batch_indx):
         # print("training_step")
 
-        mel_spec, lens, labels = batch
+        mel_spec = batch["mel_spec"]
+        lens = batch["len"]
+        labels = batch["label"]
+        embeddings = batch.get("embedding", None)
+
         # mel_spec: [batch_size, n_mels, T_in]
         # lens: [batch_size]
         # labels: [batch_size, n_labels, T_out]
@@ -116,15 +120,15 @@ class MeanTeacher(pl.LightningModule):
         if "mixup" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixup.p:
             poses = [synth_start, weak_start, unlabel_start, batch_size]
             for i in range(1, len(poses)):
-                log_mel_spec, labels = mixup(
-                    [log_mel_spec, labels],
+                log_mel_spec, labels, embeddings = mixup(
+                    [log_mel_spec, labels, embeddings],
                     shuffle_segment=(poses[i - 1], poses[i])
                 )
 
         labels_weak = labels[weak_mask][:, :, 0]  # [batch_size, n_labels]
         labels_strong = labels[synth_mask]        # [batch_size, n_labels, T_out]
 
-        student_pred_strong, student_pred_weak = self.net(log_mel_spec, lens)
+        student_pred_strong, student_pred_weak = self.net(log_mel_spec, lens, embeddings)
         # strong: [batch_size, n_labels, T]
         # weak: [batch_size, n_labels]
 
@@ -132,9 +136,9 @@ class MeanTeacher(pl.LightningModule):
         student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak)
 
         supervised_loss = student_strong_loss + student_weak_loss
-        
+
         with torch.no_grad():
-            teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec, lens)
+            teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec, lens, embeddings)
             teacher_strong_loss = F.binary_cross_entropy(input=teacher_pred_strong[synth_mask], target=labels_strong)
             teacher_weak_loss = F.binary_cross_entropy(input=teacher_pred_weak[weak_mask], target=labels_weak)
             
@@ -180,14 +184,21 @@ class MeanTeacher(pl.LightningModule):
         )
 
     def validation_step(self, batch, batch_indx):
-        mel_spec, lens, labels, ids = batch
+        mel_spec = batch["mel_spec"]
+        lens = batch["len"]
+        labels = batch["label"]
+        ids = batch["id"].long()
+        embeddings = batch.get("embedding", None)
+        
+        print("VAL EMBEDDING", batch["embedding"].shape)
+
         log_mel_spec = self.take_log(mel_spec)
         # mel_spec: [batch_size, n_mels, T_in]
         # lens: [batch_size]
         # labels: [batch_size, n_labels, T_out]
         with torch.no_grad():
-            student_pred_strong, _ = self.net(log_mel_spec, lens)  # [batch_size, n_labels, T] 
-            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens)  # [batch_size, n_labels, T]
+            student_pred_strong, _ = self.net(log_mel_spec, lens, embeddings)  # [batch_size, n_labels, T] 
+            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens, embeddings)  # [batch_size, n_labels, T]
 
             val_step_result = {
                 "val_student_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
@@ -198,7 +209,7 @@ class MeanTeacher(pl.LightningModule):
                     preds=teacher_pred_strong,
                     target=labels
                 ),
-                "ids": torch.tensor(ids).long(),
+                "ids": ids,
                 "student_pred_strong": student_pred_strong,
                 "teacher_pred_strong": teacher_pred_strong,
                 "lens": lens
@@ -301,10 +312,12 @@ class MeanTeacher(pl.LightningModule):
         self.val_steps = []
 
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
-        mel_spec, lens, labels, ids = batch
+        mel_spec = batch["mel_spec"]
+        lens = batch["len"]
+        embeddings = batch.get("embedding", None)
         log_mel_spec = self.take_log(mel_spec)  
         with torch.no_grad():
-            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens)  # [batch_size, n_label, T]
+            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens, embeddings)  # [batch_size, n_label, T]
         return teacher_pred_strong, lens
 
     def train_dataloader(self):

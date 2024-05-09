@@ -18,6 +18,9 @@ parts:
     mel_specs:
       meta: desed_v2/out/metadata/validation/validation.filtered.features.tsv
       dir: desed_v2/out/mel_specs/validation/validation
+    embeddings:
+      meta: desed_v2/out/metadata/validation/validation.filtered.features.beats_embeddings.tsv
+      dir: desed_v2/out/beats_embeddings/validation/validation
     type: strong
 
   synthetic_2021:
@@ -27,4 +30,7 @@ parts:
     mel_specs:
       meta: desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.features.tsv
       dir: desed_v2/out/mel_specs/validation/synthetic21_validation/soundscapes
+    embeddings:
+      meta: desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.features.beats_embeddings.tsv
+      dir: desed_v2/out/beats_embeddings/validation/synthetic21_validation/soundscapes
     type: strong
