@@ -20,20 +20,31 @@ class DCASE2024Task4Dataset(Dataset):
         super().__init__()
         self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
-        self.mel_specs_root = os.path.join(self.root, cfg.mel_specs.dir)
-        self.meta_info_tsv_path = os.path.join(self.root, cfg.mel_specs.meta)
-        self.df = pd.read_csv(self.meta_info_tsv_path, sep="\t").sort_values(by=["duration"])
-        self.embeddings_root = None
-        if "embeddings" in cfg:
-            self.meta_info_tsv_path = os.path.join(self.root, cfg.embeddings.meta)
-            embeddings_df = pd.read_csv(self.meta_info_tsv_path, sep="\t").sort_values(by=["duration"])
+
+        self.sub_parts = []
+        
+        for sub_part in cfg.sub_parts:
+            meta_info_tsv_path = os.path.join(self.root, sub_part.meta)
+            df = pd.read_csv(meta_info_tsv_path, sep="\t").sort_values(by=["duration"])
             
-            mel_specs_df_columns = set(self.df.columns)
-            embeddings_df_columns = set(embeddings_df.columns)
+            mel_specs_root = os.path.join(self.root, sub_part.mel_specs_dir)
+            filenames = list(sorted(set(df["filename"])))
+            filename_to_rows = defaultdict(list)
+            for row in df.iloc:
+                filename_to_rows[row["filename"]].append(row)
             
-            assert mel_specs_df_columns == (mel_specs_df_columns & embeddings_df_columns)
-            self.df = embeddings_df
-            self.embeddings_root = os.path.join(self.root, cfg.embeddings.dir)
+            embeddings_root = None
+            if "embeddings" in cfg:
+                embeddings_root = os.path.join(self.root, cfg.embeddings_dir)
+                
+            self.sub_parts.append({
+                "meta_info_tsv_path": meta_info_tsv_path,
+                "df": df,
+                "mel_specs_root": mel_specs_root,
+                "filenames": filenames,
+                "filename_to_rows": filename_to_rows,
+                "embeddings_root": embeddings_root
+            })
 
         self.label_name_to_id = label_name_to_id
         self.n_labels = max(self.label_name_to_id.values()) + 1  # some of the keys may be mapped into the same class
@@ -42,27 +53,28 @@ class DCASE2024Task4Dataset(Dataset):
             self.labels[label_id] = label_name
 
         self.out_n_frames_scale = out_n_frames_scale
-
-        self.filenames = list(sorted(set(self.df["filename"])))
-        self.filename_to_rows = defaultdict(list)
-
-        for row in self.df.iloc:
-            self.filename_to_rows[row["filename"]].append(row)
-            
         self.id = id
 
+    def get_sub_part_id(self, idx):
+        for i, sub_part in enumerate(self.sub_parts):
+            if idx < len(sub_part["filenames"]):
+                return i, idx
+            idx -= len(sub_part["filenames"])
+
     def get_meta_info(self, idx):
-        filename = self.filenames[idx]
-        return self.filename_to_rows[filename]
+        sub_part_id, idx = self.get_sub_part_id(idx)
+        filename = self.sub_parts[sub_part_id]["filenames"][idx]
+        return self.sub_parts[sub_part_id]["filename_to_rows"][filename]
 
     def __len__(self):
-        return len(self.filenames)
+        return sum(len(sub_part["filenames"]) for sub_part in self.sub_parts)
 
     def __getitem__(self, idx):
-        filename = self.filenames[idx]
+        sub_part_id, idx = self.get_sub_part_id(idx)
+        filename = self.sub_parts[sub_part_id]["filenames"][idx]
 
-        any_row = self.filename_to_rows[filename][0]
-        mel_spec_path = os.path.join(self.mel_specs_root, any_row["features_filename"])
+        any_row = self.sub_parts[sub_part_id]["filename_to_rows"][filename][0]
+        mel_spec_path = os.path.join(self.sub_parts[sub_part_id]["mel_specs_root"], any_row["features_filename"])
         mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
         mel_spec_len = mel_spec.shape[1]
 
@@ -70,29 +82,18 @@ class DCASE2024Task4Dataset(Dataset):
 
         if self.type == "weak":
             label = torch.zeros(self.n_labels, 1).to(mel_spec).long()  # [n_labels]
-            assert len(self.filename_to_rows[filename]) == 1
+            assert len(self.sub_parts[sub_part_id]["filename_to_rows"][filename]) == 1
             for label_name in any_row["event_labels"].split(","):
                 label_id = self.label_name_to_id[label_name]
                 label[label_id, 0] = 1
-            # print("=" * 20)
-            # print(filename, len(self.filename_to_rows[filename]), mel_spec.shape, label.shape)
-            # print(self.mel_specs_df[self.mel_specs_df["filename"] == filename])
-            # print(label)
-            # print("=" * 20)
         elif self.type == "strong":
             label = torch.zeros(self.n_labels, out_frames).to(mel_spec).long()  # [n_labels, T]
-            for row in self.filename_to_rows[filename]:
+            for row in self.sub_parts[sub_part_id]["filename_to_rows"][filename]:
                 label_id = self.label_name_to_id[row["event_label"]]
                 ql = int(np.clip(np.round(row["onset"] / row["duration"] * mel_spec_len / self.out_n_frames_scale), 0, out_frames - 1))
                 qr = int(np.clip(np.round(row["offset"] / row["duration"] * mel_spec_len / self.out_n_frames_scale), 0, out_frames - 1))
                 assert 0 <= ql <= qr < out_frames
                 label[label_id, ql: qr + 1] = 1
-            # print("=" * 20)
-            # print(filename, len(self.filename_to_rows[filename]), mel_spec.shape, label.shape)
-            # print(self.mel_specs_df[self.mel_specs_df["filename"] == filename])
-            # for row in label:
-            #     print("".join(map(str, row.tolist())))
-            # print("=" * 20)
         elif self.type == "unlabel":
             label = torch.zeros(self.n_labels, 1).to(mel_spec).long()
         else:
@@ -104,8 +105,8 @@ class DCASE2024Task4Dataset(Dataset):
             "len": (out_frames, 0)
         }
 
-        if self.embeddings_root is not None:
-            embedding_filename = os.path.join(self.embeddings_root, any_row["emb_filename"])
+        if self.sub_parts[sub_part_id]["embeddings_root"] is not None:
+            embedding_filename = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], any_row["emb_filename"])
             embedding = torch.load(embedding_filename).to(mel_spec)  # [T, F]
             embedding = torch.transpose(embedding, 0, 1)  # [F, T]
             output["embedding"] = (embedding, 1)

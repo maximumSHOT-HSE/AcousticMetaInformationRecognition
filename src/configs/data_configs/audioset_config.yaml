@@ -1,0 +1,11 @@
+label_name_to_codes:
+  Alarm_bell_ringing:           ["/m/046dlr"]
+  Blender:                      ["/m/02pjr4"]
+  Cat:                          ["/m/01yrx"]
+  Dishes:                       ["/m/04brg2"]
+  Dog:                          ["/m/0bt9lr"]
+  Electric_shaver_toothbrush:   ["/m/02g901", "/m/04fgwm"]
+  Frying:                       ["/m/0dxrf"]
+  Running_water:                ["/m/02jz0l"]
+  Speech:                       ["/m/02zsn", "/m/05zppz", "/m/09x0r"]
+  Vacuum_cleaner:               ["/m/0d31p"]

@@ -12,25 +12,19 @@ label_name_to_id:
 
 parts:
   dcase_2018:
-    audio:
-      meta: desed_v2/out/metadata/validation/validation.filtered.tsv
-      dir: desed_v2/out/audio/validation/validation
-    mel_specs:
-      meta: desed_v2/out/metadata/validation/validation.filtered.features.tsv
-      dir: desed_v2/out/mel_specs/validation/validation
-    embeddings:
-      meta: desed_v2/out/metadata/validation/validation.filtered.features.beats_embeddings.tsv
-      dir: desed_v2/out/beats_embeddings/validation/validation
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/validation/validation
+        mel_specs_dir:  desed_v2/out/mel_specs/validation/validation
+        embeddings_dir: null  # desed_v2/out/beats_embeddings/validation/validation
+        meta:           desed_v2/out/metadata/validation/validation.filtered.features.beats_embeddings.tsv  
+
     type: strong
 
   synthetic_2021:
-    audio:
-      meta: desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.tsv
-      dir: desed_v2/out/audio/validation/synthetic21_validation/soundscapes
-    mel_specs:
-      meta: desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.features.tsv
-      dir: desed_v2/out/mel_specs/validation/synthetic21_validation/soundscapes
-    embeddings:
-      meta: desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.features.beats_embeddings.tsv
-      dir: desed_v2/out/beats_embeddings/validation/synthetic21_validation/soundscapes
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/validation/synthetic21_validation/soundscapes
+        mel_specs_dir:  desed_v2/out/mel_specs/validation/synthetic21_validation/soundscapes
+        embeddings_dir: null  # desed_v2/out/beats_embeddings/validation/synthetic21_validation/soundscapes
+        meta:           desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.features.beats_embeddings.tsv
+
     type: strong

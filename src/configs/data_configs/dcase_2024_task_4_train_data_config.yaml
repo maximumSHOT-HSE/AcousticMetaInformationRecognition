@@ -12,39 +12,35 @@ label_name_to_id:
 
 parts:
   synthetic_strong:
-    audio:
-      meta: desed_v2/out/metadata/train/synthetic21_train/soundscapes.tsv
-      dir: desed_v2/out/audio/train/synthetic21_train/soundscapes
-    mel_specs:
-      meta: desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.tsv
-      dir: desed_v2/out/mel_specs/train/synthetic21_train/soundscapes
-    embeddings:
-      meta: desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.beats_embeddings.tsv
-      dir: desed_v2/out/beats_embeddings/train/synthetic21_train/soundscapes
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/train/synthetic21_train/soundscapes
+        mel_specs_dir:  desed_v2/out/mel_specs/train/synthetic21_train/soundscapes
+        embeddings_dir: null  # desed_v2/out/beats_embeddings/train/synthetic21_train/soundscapes
+        meta:           desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.beats_embeddings.tsv
+
     type: strong
 
   weak:
-    audio:
-      meta: desed_v2/out/metadata/train/weak.filtered.tsv
-      dir: desed_v2/out/audio/train/weak
-    mel_specs:
-      meta: desed_v2/out/metadata/train/weak.filtered.features.tsv
-      dir: desed_v2/out/mel_specs/train/weak
-    embeddings:
-      meta: desed_v2/out/metadata/train/weak.filtered.features.beats_embeddings.tsv
-      dir: desed_v2/out/beats_embeddings/train/weak
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/train/weak
+        mel_specs_dir:  desed_v2/out/mel_specs/train/weak
+        embeddings_dir: null  # desed_v2/out/beats_embeddings/train/weak
+        meta:           desed_v2/out/metadata/train/weak.filtered.features.beats_embeddings.tsv
+
+      - audio_dir:      audioset/audio/balanced_train
+        mel_specs_dir:  audioset/mel_specs/balanced_train
+        embeddings_dir: null
+        meta:           audioset/metadata/balanced_train.filtered.features.tsv
+
     type: weak
 
   unlabel_in_domain:
-    audio:
-      meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.tsv
-      dir: desed_v2/out/audio/train/unlabel_in_domain
-    mel_specs:
-      meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.tsv
-      dir: desed_v2/out/mel_specs/train/unlabel_in_domain
-    embeddings:
-      meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.beats_embeddings.tsv
-      dir: desed_v2/out/beats_embeddings/train/unlabel_in_domain
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/train/unlabel_in_domain
+        mel_specs_dir:  desed_v2/out/mel_specs/train/unlabel_in_domain
+        embeddings_dir: null  # desed_v2/out/beats_embeddings/train/unlabel_in_domain
+        meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.beats_embeddings.tsv
+
     type: unlabel
 
   # soft:

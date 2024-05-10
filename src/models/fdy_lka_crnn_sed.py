@@ -192,11 +192,16 @@ class FDY_LKA_Block(nn.Module):
 
 class FDY_LKA_CRNN_SED_Model(nn.Module):
 
-    def __init__(self, use_embeddings: bool = False):
+    def __init__(
+        self,
+        use_embeddings: bool = False,
+        use_log_mel_spec_derivative_over_time: bool = False
+    ):
         super().__init__()
         
         self.use_embeddings = use_embeddings
-        
+        self.use_log_mel_spec_derivative_over_time = use_log_mel_spec_derivative_over_time
+
         self.stem = nn.Sequential(
             nn.Conv2d(in_channels=1, out_channels=16, kernel_size=3, stride=1, padding=1),
             nn.BatchNorm2d(16),
@@ -213,6 +218,9 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
             FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
         )
         
+        if self.use_log_mel_spec_derivative_over_time:
+            self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
+        
         if self.use_embeddings:
             self.proj = nn.Linear(768 + 128, 128)
 
@@ -228,16 +236,32 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
               given mel-spectrogram 
         embedding: [batch_size, F, T]
         """
+        
+        if self.use_log_mel_spec_derivative_over_time:
+            log_mel_spec_dt = log_mel_spec[:, :, 1:] - log_mel_spec[:, :, :-1]  # [batch_size, n_mels, T - 1]
+            log_mel_spec_dt = torch.cat(
+                (
+                    log_mel_spec_dt,
+                    log_mel_spec_dt[:, :, :1]
+                ),
+                dim=2
+            )  # [batch_size, n_mels, T]
+            log_mel_spec = torch.cat((log_mel_spec, log_mel_spec_dt), dim=1)  # [batch_size, n_mels * 2, T]
+
         x = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
         x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
         x = self.stem(x)  # [batch_size, C, T, F]
 
-        x = self.fdy_lka_blocks(x)  # [batch_size, C, T, 1]
+        x = self.fdy_lka_blocks(x)  # [batch_size, C, T, 1 or 2]
+        
+        if self.use_log_mel_spec_derivative_over_time:
+            x = self.pool_after_blocks(x)
+
         x = x.squeeze(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
         if self.use_embeddings:
-            embeddings = F.interpolate(embeddings, size=x.shape[1], mode="linear")  # [batch_size, F, T]
+            embeddings = F.interpolate(embeddings, size=x.shape[1], mode="nearest")  # [batch_size, F, T]
             embeddings = torch.transpose(embeddings, 1, 2)  # [batch_size, T, F]
             x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F + emb_dim]
             x = self.proj(x)  # [batch_size, T, emb_dim]
@@ -257,3 +281,11 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         weak_pred = torch.clamp(weak_pred, min=0, max=1)
 
         return strong_pred, weak_pred
+
+
+if __name__ == "__main__":
+    net = FDY_LKA_CRNN_SED_Model(use_log_mel_spec_derivative_over_time=False)
+    log_mel_specs = torch.randn((48, 128, 1001))
+    lens = torch.full((48,), 1001)
+    strong, weak = net(log_mel_specs, lens)
+    print(strong.shape, weak.shape)

@@ -96,14 +96,23 @@ class MeanTeacher(pl.LightningModule):
         # print("training_step")
 
         mel_spec = batch["mel_spec"]
-        lens = batch["len"]
+        lens = batch["len"]  # output lens
         labels = batch["label"]
         embeddings = batch.get("embedding", None)
 
         # mel_spec: [batch_size, n_mels, T_in]
         # lens: [batch_size]
         # labels: [batch_size, n_labels, T_out]
-        batch_size = mel_spec.shape[0]
+        batch_size, n_labels, T_out = labels.shape
+
+        if self.cfg.get("mask_lens", False):
+            mask_lens = torch.arange(T_out).repeat(batch_size, 1).to(labels)  # [batch_size, T_out]
+            lens = lens.reshape(-1, 1)  # [batch_size, 1]
+            mask_lens = mask_lens < lens  # [batch_size, T_out]
+            mask_lens = mask_lens.unsqueeze(dim=1)  # [batch_size, 1, T_out]
+            mask_lens = mask_lens.repeat(1, n_labels, 1)  # [batch_size, n_labels, T_out]
+        else:
+            mask_lens = torch.ones_like(labels).bool().to(labels)  # [batch_size, 1, T_out]
 
         synth_start, weak_start, unlabel_start = [0] + np.cumsum(self.train_batch_sizes)[:-1].tolist()
 
@@ -124,6 +133,8 @@ class MeanTeacher(pl.LightningModule):
                     [log_mel_spec, labels, embeddings],
                     shuffle_segment=(poses[i - 1], poses[i])
                 )
+                
+            mask_lens = torch.ones_like(labels).bool()  # [batch_size, 1, T_out]
 
         labels_weak = labels[weak_mask][:, :, 0]  # [batch_size, n_labels]
         labels_strong = labels[synth_mask]        # [batch_size, n_labels, T_out]
@@ -132,17 +143,17 @@ class MeanTeacher(pl.LightningModule):
         # strong: [batch_size, n_labels, T]
         # weak: [batch_size, n_labels]
 
-        student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[synth_mask], target=labels_strong)
+        student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[synth_mask][mask_lens[synth_mask]], target=labels_strong[mask_lens[synth_mask]])
         student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak)
 
         supervised_loss = student_strong_loss + student_weak_loss
 
         with torch.no_grad():
             teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec, lens, embeddings)
-            teacher_strong_loss = F.binary_cross_entropy(input=teacher_pred_strong[synth_mask], target=labels_strong)
+            teacher_strong_loss = F.binary_cross_entropy(input=teacher_pred_strong[synth_mask][mask_lens[synth_mask]], target=labels_strong[mask_lens[synth_mask]])
             teacher_weak_loss = F.binary_cross_entropy(input=teacher_pred_weak[weak_mask], target=labels_weak)
-            
-        self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
+
+        self_supervised_strong_loss = F.mse_loss(input=student_pred_strong[mask_lens], target=teacher_pred_strong[mask_lens])
         self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
         
         self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
@@ -154,10 +165,8 @@ class MeanTeacher(pl.LightningModule):
         self.log("train/self_sup_weight", weight)
         self.log("train/student/strong_loss", student_strong_loss)
         self.log("train/student/weak_loss", student_weak_loss)
-        # self.log("train/student/weak_f1_score", BinaryF1Score()(student_pred_weak[weak_mask].cpu(), labels_weak.cpu()))
         self.log("train/teacher/strong_loss", teacher_strong_loss)
         self.log("train/teacher/weak_loss", teacher_weak_loss)
-        # self.log("train/teacher/weak_f1_score", BinaryF1Score()(teacher_pred_weak[weak_mask].cpu(), labels_weak.cpu()))
         self.log("train/supervised_loss", supervised_loss)
         self.log("train/self_supervised_strong_loss", self_supervised_strong_loss)
         self.log("train/self_supervised_weak_loss", self_supervised_weak_loss)
@@ -186,12 +195,13 @@ class MeanTeacher(pl.LightningModule):
     def validation_step(self, batch, batch_indx):
         mel_spec = batch["mel_spec"]
         lens = batch["len"]
-        labels = batch["label"]
         ids = batch["id"].long()
         embeddings = batch.get("embedding", None)
         
-        print("VAL EMBEDDING", batch["embedding"].shape)
-
+        # mel_spec: [batch_size, n_mels, T_in]
+        # lens: [batch_size]
+        # labels: [batch_size, n_labels, T_out]
+ 
         log_mel_spec = self.take_log(mel_spec)
         # mel_spec: [batch_size, n_mels, T_in]
         # lens: [batch_size]
@@ -201,14 +211,6 @@ class MeanTeacher(pl.LightningModule):
             teacher_pred_strong, _ = self.teacher_net(log_mel_spec, lens, embeddings)  # [batch_size, n_labels, T]
 
             val_step_result = {
-                "val_student_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
-                    preds=student_pred_strong,
-                    target=labels
-                ),
-                "val_teacher_strong_f1_score": BinaryF1Score(multidim_average='samplewise')(
-                    preds=teacher_pred_strong,
-                    target=labels
-                ),
                 "ids": ids,
                 "student_pred_strong": student_pred_strong,
                 "teacher_pred_strong": teacher_pred_strong,
@@ -237,11 +239,12 @@ class MeanTeacher(pl.LightningModule):
         if not self.trainer.sanity_checking:
             for predictor in ["student", "teacher"]:
                 for part_id, part_name in enumerate(self.val_datasets_part_names):
-                    ground_truth_tsv_path = self.val_datasets_list[part_id].meta_info_tsv_path
+                    assert len(self.val_datasets_list[part_id].sub_parts) == 1
+                    ground_truth_tsv_path = self.val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
                     for median_filter_size in self.cfg.postprocessing.median_filter.sizes:
                         with tempfile.TemporaryDirectory() as tmpdirname:
                             durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
-                            self.val_datasets_list[part_id].mel_specs_df[["filename", "duration"]].drop_duplicates().to_csv(durations_tsv_path, sep="\t")
+                            self.val_datasets_list[part_id].sub_parts[0]["df"][["filename", "duration"]].drop_duplicates().to_csv(durations_tsv_path, sep="\t")
                             scores_dir = os.path.join(tmpdirname, "scores")
                             os.makedirs(scores_dir, exist_ok=True)
 

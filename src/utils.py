@@ -26,6 +26,8 @@ def ovveride_key(cfg, key, value):
         if isinstance(cfg[path[0]], ListConfig):
             t = type(cfg[path[0]][0])
             cfg[path[0]] = [t(x) for x in value[1:-1].split(",")]
+        elif isinstance(cfg[path[0]], bool):
+            cfg[path[0]] = value == "true"
         else:
             cfg[path[0]] = type(cfg[path[0]])(value)
     else:
