@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from typing import List, Tuple
 
 
 class GatedLinearUnit(nn.Module):
@@ -195,7 +196,11 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
     def __init__(
         self,
         use_embeddings: bool = False,
-        use_log_mel_spec_derivative_over_time: bool = False
+        use_log_mel_spec_derivative_over_time: bool = False,
+        channels: List[int] = None,
+        n_basis_kernels: List[int] = None,
+        kernel_size: List[int] = None,
+        avg_kernel_size: List[List[int, int]] = None
     ):
         super().__init__()
         
@@ -209,15 +214,25 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
             nn.AvgPool2d(kernel_size=2)
         )
 
-        self.fdy_lka_blocks = nn.Sequential(
-            FDY_LKA_Block(in_channels=16, out_channels=32, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(2, 2)),
-            FDY_LKA_Block(in_channels=32, out_channels=64, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=64, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-            FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
-        )
-        
+        # self.fdy_lka_blocks = nn.Sequential(
+        #     FDY_LKA_Block(in_channels=16, out_channels=32, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(2, 2)),
+        #     FDY_LKA_Block(in_channels=32, out_channels=64, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
+        #     FDY_LKA_Block(in_channels=64, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
+        #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
+        #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
+        #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
+        # )
+
+        self.fdy_lka_blocks = nn.ModuleList()
+        for i in range(len(kernel_size)):
+            self.fdy_lka_blocks.append(FDY_LKA_Block(
+                in_channels=channels[i],
+                out_channels=channels[i + 1],
+                n_basis_kernels=n_basis_kernels[i],
+                kernel_size=kernel_size[i],
+                avg_kernel_size=tuple(avg_kernel_size[i])
+            ))
+
         if self.use_log_mel_spec_derivative_over_time:
             self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
         

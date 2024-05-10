@@ -9,6 +9,11 @@ model:
     use_embeddings: false
     use_log_mel_spec_derivative_over_time: false
 
+    channels: [16, 32, 64, 128, 128, 128, 128]
+    n_basis_kernels: [4, 4, 4, 4, 4, 4]
+    kernel_size: [3, 3, 3, 3, 3, 3]
+    avg_kernel_size: [[2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+
   augs:
     mixup:
       p: 0.5
