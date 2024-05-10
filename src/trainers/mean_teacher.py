@@ -9,7 +9,7 @@ from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
 from torch.optim import AdamW
 import numpy as np
 import torch
-from torchaudio.transforms import AmplitudeToDB
+from torchaudio.transforms import AmplitudeToDB, FrequencyMasking, TimeMasking
 import torch.nn.functional as F
 from copy import deepcopy
 from torchmetrics.classification import BinaryF1Score
@@ -100,6 +100,15 @@ class MeanTeacher(pl.LightningModule):
         labels = batch["label"]
         embeddings = batch.get("embedding", None)
 
+        if "spec_aug" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.spec_aug.p:
+            freq_mask_param = int(self.cfg.augs.spec_aug.freq_mask_ratio * mel_spec.shape[1])
+            mel_spec = FrequencyMasking(freq_mask_param=freq_mask_param)(mel_spec)
+
+            time_mask_param = int(self.cfg.augs.spec_aug.time_mask_ratio * mel_spec.shape[2])
+            mel_spec = TimeMasking(time_mask_param=time_mask_param)(mel_spec)
+
+        log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
+
         # mel_spec: [batch_size, n_mels, T_in]
         # lens: [batch_size]
         # labels: [batch_size, n_labels, T_out]
@@ -123,8 +132,6 @@ class MeanTeacher(pl.LightningModule):
         synth_mask[synth_start: weak_start] = 1
         weak_mask[weak_start: unlabel_start] = 1
         unlabel_mask[unlabel_start:] = 1
-        
-        log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
 
         if "mixup" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixup.p:
             poses = [synth_start, weak_start, unlabel_start, batch_size]
