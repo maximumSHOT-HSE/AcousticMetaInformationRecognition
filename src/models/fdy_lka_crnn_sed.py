@@ -200,7 +200,7 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         channels: List[int] = None,
         n_basis_kernels: List[int] = None,
         kernel_size: List[int] = None,
-        avg_kernel_size: List[List[int, int]] = None
+        avg_kernel_size: List[List[int]] = None
     ):
         super().__init__()
         
@@ -267,8 +267,10 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
         x = self.stem(x)  # [batch_size, C, T, F]
 
-        x = self.fdy_lka_blocks(x)  # [batch_size, C, T, 1 or 2]
-        
+        for block in self.fdy_lka_blocks:
+            x = block(x)   
+        # x: [batch_size, C, T, 1 or 2]
+
         if self.use_log_mel_spec_derivative_over_time:
             x = self.pool_after_blocks(x)
 
