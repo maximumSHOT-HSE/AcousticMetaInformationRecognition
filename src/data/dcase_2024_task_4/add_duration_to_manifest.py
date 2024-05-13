@@ -10,6 +10,7 @@ import librosa
 from pandarallel import pandarallel
 pandarallel.initialize(progress_bar=True, nb_workers=8)
 
+
 def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--src-manifest-tsv-path", type=str, required=True)

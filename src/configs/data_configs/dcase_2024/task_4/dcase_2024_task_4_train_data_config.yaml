@@ -15,7 +15,7 @@ parts:
     sub_parts:
       - audio_dir:      desed_v2/out/audio/train/synthetic21_train/soundscapes
         mel_specs_dir:  desed_v2/out/mel_specs/train/synthetic21_train/soundscapes
-        embeddings_dir: null  # desed_v2/out/beats_embeddings/train/synthetic21_train/soundscapes
+        embeddings_dir: desed_v2/out/beats_embeddings/train/synthetic21_train/soundscapes
         meta:           desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.beats_embeddings.tsv
 
     type: strong
@@ -24,13 +24,13 @@ parts:
     sub_parts:
       - audio_dir:      desed_v2/out/audio/train/weak
         mel_specs_dir:  desed_v2/out/mel_specs/train/weak
-        embeddings_dir: null  # desed_v2/out/beats_embeddings/train/weak
+        embeddings_dir: desed_v2/out/beats_embeddings/train/weak
         meta:           desed_v2/out/metadata/train/weak.filtered.features.beats_embeddings.tsv
 
       - audio_dir:      audioset/audio/balanced_train
         mel_specs_dir:  audioset/mel_specs/balanced_train
-        embeddings_dir: null
-        meta:           audioset/metadata/balanced_train.filtered.features.tsv
+        embeddings_dir: audioset/beats_embeddings/balanced_train
+        meta:           audioset/metadata/balanced_train.filtered.features.beats_embeddings.tsv
 
     type: weak
 
@@ -38,16 +38,7 @@ parts:
     sub_parts:
       - audio_dir:      desed_v2/out/audio/train/unlabel_in_domain
         mel_specs_dir:  desed_v2/out/mel_specs/train/unlabel_in_domain
-        embeddings_dir: null  # desed_v2/out/beats_embeddings/train/unlabel_in_domain
+        embeddings_dir: desed_v2/out/beats_embeddings/train/unlabel_in_domain
         meta: desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.beats_embeddings.tsv
 
     type: unlabel
-
-  # soft:
-  #   audio:
-  #     meta: maestro_train/development_annotation/meta.tsv
-  #     dir: maestro_train/development_audio
-  #   mel_specs:
-  #     meta: maestro_train/development_annotation/meta.features.tsv
-  #     dir: maestro_train/mel_specs
-  #   type: soft

@@ -12,6 +12,9 @@ class ExponentialRampUpScheduler:
         self.exp_factor = exp_factor
         self.max_value = max_value
 
+    def get_step_num(self):
+        return self.current_step
+
     def _initial_step(self):
         """Initialize step counts and performs a step"""
         if self.optimizer is not None:

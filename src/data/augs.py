@@ -19,7 +19,7 @@ def mixup(data, shuffle_segment):
         return data
 
     perm = torch.randperm(batch_size)
-    lambda_coef = Beta(torch.full((batch_size, 1, 1), 0.2), torch.full((batch_size, 1, 1), 0.2)).sample().to(data[0])
+    lambda_coef = Beta(torch.full((batch_size, 1, 1), 0.2), torch.full((batch_size, 1, 1), 0.2)).sample().to(data[0].device)
 
     for i in range(len(data)):
         if data[i] is not None:

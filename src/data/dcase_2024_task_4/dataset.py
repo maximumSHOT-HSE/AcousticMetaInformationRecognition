@@ -34,9 +34,9 @@ class DCASE2024Task4Dataset(Dataset):
                 filename_to_rows[row["filename"]].append(row)
             
             embeddings_root = None
-            if "embeddings" in cfg:
-                embeddings_root = os.path.join(self.root, cfg.embeddings_dir)
-                
+            if "embeddings_dir" in sub_part and sub_part.embeddings_dir is not None:
+                embeddings_root = os.path.join(self.root, sub_part.embeddings_dir)
+
             self.sub_parts.append({
                 "meta_info_tsv_path": meta_info_tsv_path,
                 "df": df,
@@ -50,7 +50,7 @@ class DCASE2024Task4Dataset(Dataset):
         self.n_labels = max(self.label_name_to_id.values()) + 1  # some of the keys may be mapped into the same class
         self.labels = [None for _ in range(self.n_labels)]
         for label_name, label_id in label_name_to_id.items():
-            self.labels[label_id] = label_name
+            self.labels[label_id] = label_name  # store one of the names for given class
 
         self.out_n_frames_scale = out_n_frames_scale
         self.id = id
@@ -78,36 +78,36 @@ class DCASE2024Task4Dataset(Dataset):
         mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
         mel_spec_len = mel_spec.shape[1]
 
-        out_frames = int(np.ceil(mel_spec.shape[1] / self.out_n_frames_scale))
+        out_frames = int(np.ceil(mel_spec_len / self.out_n_frames_scale))
 
         if self.type == "weak":
-            label = torch.zeros(self.n_labels, 1).to(mel_spec).long()  # [n_labels]
+            label = torch.zeros(self.n_labels, 1).to(mel_spec.device).long()  # [n_labels, 1]
             assert len(self.sub_parts[sub_part_id]["filename_to_rows"][filename]) == 1
             for label_name in any_row["event_labels"].split(","):
                 label_id = self.label_name_to_id[label_name]
                 label[label_id, 0] = 1
         elif self.type == "strong":
-            label = torch.zeros(self.n_labels, out_frames).to(mel_spec).long()  # [n_labels, T]
+            label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, T]
             for row in self.sub_parts[sub_part_id]["filename_to_rows"][filename]:
                 label_id = self.label_name_to_id[row["event_label"]]
-                ql = int(np.clip(np.round(row["onset"] / row["duration"] * mel_spec_len / self.out_n_frames_scale), 0, out_frames - 1))
-                qr = int(np.clip(np.round(row["offset"] / row["duration"] * mel_spec_len / self.out_n_frames_scale), 0, out_frames - 1))
+                ql = int(np.clip(np.round(row["onset"] / row["duration"] * out_frames), 0, out_frames - 1))
+                qr = int(np.clip(np.round(row["offset"] / row["duration"] * out_frames), 0, out_frames - 1))
                 assert 0 <= ql <= qr < out_frames
                 label[label_id, ql: qr + 1] = 1
         elif self.type == "unlabel":
-            label = torch.zeros(self.n_labels, 1).to(mel_spec).long()
+            label = torch.zeros(self.n_labels, 1).to(mel_spec.device).long()  # [n_labels, T]
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
         output = {
-            "mel_spec": (mel_spec, 1),  # [n_mels, T]
-            "label": (label, 1),  # [n_labels, T] or [n_labels, 1],
-            "len": (out_frames, 0)
+            "mel_spec": (mel_spec, 1),          # [n_mels, T]
+            "label": (label, 1),                # [n_labels, T] or [n_labels, 1],
+            "out_frames": (out_frames, 0)
         }
 
         if self.sub_parts[sub_part_id]["embeddings_root"] is not None:
             embedding_filename = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], any_row["emb_filename"])
-            embedding = torch.load(embedding_filename).to(mel_spec)  # [T, F]
+            embedding = torch.load(embedding_filename).to(mel_spec.device)  # [T, F]
             embedding = torch.transpose(embedding, 0, 1)  # [F, T]
             output["embedding"] = (embedding, 1)
 

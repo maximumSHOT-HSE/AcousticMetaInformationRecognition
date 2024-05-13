@@ -76,8 +76,7 @@ def generate_pseudo_metrics(y_true, logits):
     
 
 def main(args):
-    all_labels = OmegaConf.load(Path(args.exp_dir) / "n_labels_10" / "exp_1111111111" / "train_config.yaml").label_ids
-    
+
     all_ref_labels = np.load(os.path.join(args.exp_dir, "n_labels_10", "exp_1111111111", "test_labels.npy"))
     all_ref_logits = np.load(os.path.join(args.exp_dir, "n_labels_10", "exp_1111111111", "test_predictions.npy"))
     

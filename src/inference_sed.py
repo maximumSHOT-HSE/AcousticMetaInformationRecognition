@@ -21,7 +21,6 @@ def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--inference-config-yaml-path", type=str, required=True)
     parser.add_argument("--ckpt-path", type=str, required=True)
-    parser.add_argument("--out-dir", type=str, required=True)
     return parser
 
 
@@ -30,10 +29,9 @@ def parse_args():
 
 
 def main(args):
-    os.makedirs(args.out_dir, exist_ok=True)
+    out_dir = os.path.dirname(args.inference_config_yaml_path)
 
     cfg = OmegaConf.load(args.inference_config_yaml_path)
-    shutil.copy(args.inference_config_yaml_path, os.path.join(args.out_dir, "inference_config.yaml"))
     
     model = load_class_by_config(cfg.model)
 
@@ -44,14 +42,6 @@ def main(args):
         ckpt_path=args.ckpt_path
     )
 
-    # print(model.val_dataloader().dataset.datasets[-1].filenames)
-
-    # x = predictions[0]
-    # print(x)
-    # torch.save(x, "pred.pt")
-    # exit(0)
-
-    # predictions = [torch.load("pred.pt")]
     predictions = [
         np.transpose(pred_strong[:, :T].numpy(), (1, 0))  # [T, n_labels]
         for batch_preds_strong, lens in predictions 
@@ -64,7 +54,7 @@ def main(args):
         for i in range(len(ds))
     ]
 
-    scores_dir = os.path.join(args.out_dir, "scores")
+    scores_dir = os.path.join(out_dir, "scores")
     os.makedirs(scores_dir, exist_ok=True)
     for part_name in model.val_datasets_part_names:
         for median_filter_size in cfg.model.postprocessing.median_filter.sizes:

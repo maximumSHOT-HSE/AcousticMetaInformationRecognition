@@ -9,9 +9,12 @@ from src.data.get_exp_dirs import get_exp_dirs
 from src.data.calc_metrics_from_tb import get_meta_info_from_tb
 import seaborn as sns
 import matplotlib.pyplot as plt
-sns.set_theme(style="whitegrid")
+
 from collections import defaultdict
 from math import comb
+
+
+sns.set_theme(style="whitegrid")
 
 
 def get_parser():
@@ -45,10 +48,9 @@ def save_boxplot(data_dict, save_path):
     df = pd.DataFrame.from_dict(data_dict)
     plt.clf()
     plt.cla()
-    sns.boxplot(data=df, x="n_labels", y="f1_score")#, hue="model")
+    sns.boxplot(data=df, x="n_labels", y="f1_score")
     plt.tight_layout()
     plt.savefig(save_path)
-    
 
 
 def save_low_median_high_plot(data_dict, save_path):
@@ -113,12 +115,13 @@ def calc_top_k_accuracy(exp_dir, k):
         perm.sort(key=lambda i: logits[i], reverse=True)
         top_2_pred_labels.append(perm[:k])
 
-    top_k_accuracy = np.mean([int(l in ys) for l, ys in zip(labels, top_2_pred_labels)])
+    top_k_accuracy = np.mean([int(label in ys) for label, ys in zip(labels, top_2_pred_labels)])
     print(top_k_accuracy)
 
 
 def find_best_top_2_accuracy_among_splits(exps_root_dir):
     exps_dir = os.path.join(exps_root_dir, "n_labels_05")
+
     def F(c):
         if c == "0":
             return "1"
@@ -150,14 +153,13 @@ def find_best_top_2_accuracy_among_splits(exps_root_dir):
     print(max_max_acc)
 
 
-
 def find_monotonous_cases(exps_root_dir):
     data_dict = retrieve_metrics_dict(exps_root_dir)
     exp_name_to_f1 = {exp_name: f1 for f1, exp_name in zip(data_dict["f1_score"], data_dict["exp_name"])}
     
     def get_exp_name_by_mask(mask):
         bits = [int((mask >> i) & 1) for i in range(10)]
-        return f"exp_" + "".join(map(str, bits))
+        return "exp_" + "".join(map(str, bits))
 
     total = 0
     good = 0
@@ -196,7 +198,7 @@ def find_monotonous_cases(exps_root_dir):
 
 
 def main(args):
-    data_dict = retrieve_metrics_dict(args.exps_root_dir_path)
+    # data_dict = retrieve_metrics_dict(args.exps_root_dir_path)
     # save_boxplot(data_dict, os.path.join(args.report_dir_path, "f1_score_distr.png"))
     # save_low_median_high_plot(data_dict, os.path.join(args.report_dir_path, "low_median_high.png"))
     # calc_top_k_accuracy(os.path.join(args.exps_root_dir_path, "n_labels_10", "exp_1111111111"), k=3)

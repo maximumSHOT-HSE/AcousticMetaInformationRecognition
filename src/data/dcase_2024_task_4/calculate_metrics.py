@@ -26,9 +26,10 @@ def main(args):
     cfg = OmegaConf.load(os.path.join(args.inference_dir, "inference_config.yaml"))
     data_cfg = OmegaConf.load(cfg.model.val_ds.data_config_path)
     for part_name, part_params in data_cfg.parts.items():
+        assert len(part_params.sub_parts) == 1
         for median_filter_size in cfg.model.postprocessing.median_filter.sizes:
             scores_dir = os.path.join(args.inference_dir, "scores", part_name, f"median_filter_{median_filter_size}")
-            ground_truth_tsv_path = os.path.join(os.environ["SED_DATA_ROOT_DIR"], part_params.mel_specs.meta)
+            ground_truth_tsv_path = os.path.join(os.environ["SED_DATA_ROOT_DIR"], part_params.sub_parts[0].meta)
             df = pd.read_csv(ground_truth_tsv_path, sep="\t")
             with tempfile.TemporaryDirectory() as tmpdirname:
                 durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
@@ -42,7 +43,6 @@ def main(args):
                     gtc_threshold=0.7,
                     alpha_st=1,
                     alpha_ct=0,
-                    unit_of_time='second',
                     max_efpr=100,
                 )
                 
@@ -55,41 +55,31 @@ def main(args):
                     alpha_st=1,
                     cttc_threshold=0.3,
                     alpha_ct=0.5,
-                    unit_of_time='second',
                     max_efpr=100,
                 )
 
-                print(f"PART = {part_name} | median_filter_size = {median_filter_size}")
-                print(f"PSDS1: {psds1}")
-                print(f"PSDS2: {psds2}")
-
-                f_best, p_best, r_best, thresholds_best, stats_best = collar_based.best_fscore(
-                    scores=scores_dir,
-                    ground_truth=ground_truth_tsv_path,
-                    onset_collar=0.2,  # 200 ms
-                    offset_collar=0.2,  # 200 ms
-                    offset_collar_rate=0.2,
-                    time_decimals=30,
-                )
+                print(f"PART = {part_name} | median_filter_size = {median_filter_size}", flush=True)
+                print(f"PSDS1: {psds1}", flush=True)
+                print(f"PSDS2: {psds2}", flush=True)
 
                 collar_based_metrics = collar_based.reference.metrics(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
-                    threshold=thresholds_best,
+                    threshold=0.5,
                     collar=0.2,
                     offset_collar_rate=0.2,
                 )
 
-                print(collar_based_metrics)
+                print(collar_based_metrics, flush=True)
                 
                 segment_based_metrics = segment_based.reference.metrics(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
-                    threshold=thresholds_best,
+                    threshold=0.5,
                     segment_length=1.
                 )
 
-                print(segment_based_metrics)
+                print(segment_based_metrics, flush=True)
 
 
 if __name__ == "__main__":

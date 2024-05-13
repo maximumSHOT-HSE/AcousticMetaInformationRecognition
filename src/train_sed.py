@@ -19,8 +19,6 @@ from src.utils import override_config
 def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--train-config-yaml-path", type=str, required=True)
-    parser.add_argument("--exp-dir", type=str, required=True)
-    parser.add_argument("--override", type=str, action="append", nargs="+")
     return parser
 
 
@@ -30,14 +28,9 @@ def parse_args():
 
 def main(args):
     cfg = OmegaConf.load(args.train_config_yaml_path)
+    exp_dir = os.path.dirname(args.train_config_yaml_path)
 
-    if args.override:
-        cfg = override_config(cfg, dict([tuple(s[0].split("=")) for s in args.override]))
-
-    os.makedirs(args.exp_dir, exist_ok=True)
-    OmegaConf.save(cfg, os.path.join(args.exp_dir, "train_config.yaml"))
-
-    log_dir = os.path.join(args.exp_dir, "logs")
+    log_dir = os.path.join(exp_dir, "logs")
     os.makedirs(log_dir, exist_ok=True)
     tb_logger = TensorBoardLogger(save_dir=log_dir, name=cfg.logger.exp_name)
 
@@ -45,7 +38,7 @@ def main(args):
 
     lr_monitor = LearningRateMonitor()
     model_checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(args.exp_dir, "checkpoints"),
+        dirpath=os.path.join(exp_dir, "checkpoints"),
         **cfg.checkpoints_saving
     )
 

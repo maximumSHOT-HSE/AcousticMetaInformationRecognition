@@ -223,7 +223,7 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
         # )
 
-        self.fdy_lka_blocks = nn.ModuleList()
+        self.fdy_lka_blocks = []
         for i in range(len(kernel_size)):
             self.fdy_lka_blocks.append(FDY_LKA_Block(
                 in_channels=channels[i],
@@ -232,6 +232,7 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
                 kernel_size=kernel_size[i],
                 avg_kernel_size=tuple(avg_kernel_size[i])
             ))
+        self.fdy_lka_blocks = nn.Sequential(*self.fdy_lka_blocks)
 
         if self.use_log_mel_spec_derivative_over_time:
             self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
@@ -267,8 +268,9 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
         x = self.stem(x)  # [batch_size, C, T, F]
 
-        for block in self.fdy_lka_blocks:
-            x = block(x)   
+        x = self.fdy_lka_blocks(x)
+        # for block in self.fdy_lka_blocks:
+        #     x = block(x)   
         # x: [batch_size, C, T, 1 or 2]
 
         if self.use_log_mel_spec_derivative_over_time:

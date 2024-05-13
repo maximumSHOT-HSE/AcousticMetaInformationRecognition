@@ -23,7 +23,7 @@ class ConcatDatasetBatchSampler(Sampler):
     def __iter__(self):
         iterators = [iter(i) for i in self.samplers]
         tot_batch = []
-        for b_num in range(len(self)):
+        for _ in range(len(self)):
             for samp_idx in range(len(self.samplers)):
                 c_batch = []
                 while len(c_batch) < self.batch_sizes[samp_idx]:
