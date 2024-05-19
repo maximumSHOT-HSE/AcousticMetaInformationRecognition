@@ -1,0 +1,182 @@
+model:
+  class_name: src.trainers.mean_teacher.MeanTeacher
+
+  net:
+    class_name: src.models.cp_mobile.CPMobile
+
+    label_ids:
+      - airport
+      - bus
+      - metro
+      - metro_station
+      - park
+      - public_square
+      - shopping_mall
+      - street_pedestrian
+      - street_traffic
+      - tram
+
+    subsampling:
+      class_name: src.models.subsampling.Subsampling
+
+      in_channels: &in_channels 1
+      base_channels: &base_channels 32
+      kernel_size: 3
+      stride: 2
+
+    encoder:
+      class_name: src.models.cp_mobile.CPMobileEncoder
+
+      blocks:
+        # ------------------------------------------------------
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 32
+          exp_channels: 96
+          out_channels: 32
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: 1  # <-
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+          shortcut:
+            type: "id"
+
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 32
+          exp_channels: 96
+          out_channels: 32
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: 2  # <-
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+          shortcut:
+            type: "avg"
+            kernel_size: 3
+            stride: 2  # <- 
+            padding: 1
+
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 32
+          exp_channels: 96
+          out_channels: 32
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: 1  # <-
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+          shortcut:
+            type: "id"
+        # ------------------------------------------------------  
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 32 
+          exp_channels: 96
+          out_channels: 72
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: [2, 1]  # <-
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+        
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 72
+          exp_channels: 216
+          out_channels: 72
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: 1  # <-
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+          shortcut:
+            type: "id"
+        # ------------------------------------------------------
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 72
+          exp_channels: 216
+          out_channels: 168
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: 1  # <-
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+        # ------------------------------------------------------
+
+    head:
+      class_name: src.models.conv_avg_pooling_classification_head.ConvAvgPoolClassificationHead
+      in_channels: 168
+      n_classes: 10
+
+  augs:
+    spec_aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
+
+  train_ds:
+    data_config_path: src/configs/data_configs/dcase_2024/task_1/dcase_2024_task_1_train_data_config_split100.yaml
+    dataloader:
+      num_workers: 4
+      batch_size: 256
+      shuffle: true
+  
+  val_ds:
+    data_config_path: src/configs/data_configs/dcase_2024/task_1/dcase_2024_task_1_validation_data_config_split100.yaml
+    dataloader:
+      num_workers: 4
+      batch_size: 256
+      shuffle: False
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: torch.optim.lr_scheduler.CosineAnnealingLR
+    T_max: 50000
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: null
+  mode: null
+  every_n_epochs: null
+
+trainer:
+  max_epochs: 100
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: null
+
+logger:
+  exp_name: "CP_MOBILE_ASC_MODEL"

@@ -16,16 +16,16 @@ model:
 
   augs:
     mixup:
-      p: 0
+      p: 0.5
     spec_aug:
-      p: 0
-      time_mask_ratio: 0
-      freq_mask_ratio: 0
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
 
-  mask_lens: false
+  mask_lens: true
 
   train_ds:
-    data_config_path: null
+    data_config_path: src/configs/data_configs/dcase_2024/task_4/dcase_2024_task_4_train_data_config_with_audioset_strong.yaml
     out_n_frames_scale: *out_n_frames_scale
     batch_parts:
       - name: synthetic_strong
@@ -38,7 +38,7 @@ model:
       num_workers: 4
   
   val_ds:
-    data_config_path: null
+    data_config_path: src/configs/data_configs/dcase_2024/task_4/dcase_2024_task_4_validation_data_config.yaml
     out_n_frames_scale: *out_n_frames_scale
     dataloader:
       num_workers: 4
@@ -52,31 +52,32 @@ model:
 
   lr_scheduler:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
-    ramp_up_steps: 10000
+    ramp_up_steps: 20000
     exp_factor: -5
     max_value: 1e-3
 
   self_sup_weight_scheduler:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
-    ramp_up_steps: 10000
+    ramp_up_steps: 20000
     exp_factor: -5
     max_value: 2
 
   postprocessing:
     median_filter:
-      sizes: [1, 7]
+      sizes: [7]
 
 checkpoints_saving:
   save_last: true
   save_top_k: 3
   monitor: "val_teacher_psds1_median_filter_size_7/dcase_2018"
   mode: max
-  every_n_epochs: 1
+  every_n_epochs: 10
 
 trainer:
-  max_epochs: 500
+  max_epochs: 1000
   accelerator: auto
   devices: 1
+  check_val_every_n_epoch: 10
 
 logger:
   exp_name: "FDY_LKA_CRNN_SED_MODEL"

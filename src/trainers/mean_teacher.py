@@ -18,6 +18,7 @@ import tempfile
 from sed_scores_eval import collar_based, intersection_based
 from scipy.ndimage import median_filter
 from src.data.augs import mixup
+from time import time
 
 
 class MeanTeacher(pl.LightningModule):
@@ -88,9 +89,15 @@ class MeanTeacher(pl.LightningModule):
         return opts
 
     def take_log(self, mels):
+        # mels: [batch_size, n_mels, T]
         amp_to_db = AmplitudeToDB(stype="amplitude")
         amp_to_db.amin = 1e-5
-        return amp_to_db(mels).clamp(min=-50, max=80) / 20
+        log_mel_spec = amp_to_db(mels).clamp(min=-50, max=80)  # [batch_size, n_mels, T]
+        min_log_mel = torch.amin(log_mel_spec, dim=[1, 2], keepdim=True)
+        max_log_mel = torch.amax(log_mel_spec, dim=[1, 2], keepdim=True)
+        log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
+        log_mel_spec = log_mel_spec * 2 - 1
+        return log_mel_spec
 
     def training_step(self, batch, batch_indx):
         mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
@@ -228,6 +235,8 @@ class MeanTeacher(pl.LightningModule):
     def on_validation_epoch_end(self):
         val_epoch_result = {}
 
+        start_time = time()
+
         if not self.trainer.sanity_checking:
             for predictor in ["teacher"]:  # ["student", "teacher", "ensemble"]:
                 for part_id, part_name in enumerate(self.val_datasets_part_names):
@@ -328,7 +337,12 @@ class MeanTeacher(pl.LightningModule):
                                 for metric_name, metric_value in label_metrics.items():
                                     if metric_name in metric_value:
                                         val_epoch_result[f"val_{predictor}_{metric_name}_{median_filter_size}_{label}/{part_name}"] = metric_value[metric_name]
-                            
+
+        end_time = time()
+        val_epoch_duration = end_time - start_time
+        val_epoch_result["val_epoch_duration"] = val_epoch_duration
+        
+        print("val_epoch_duration:", val_epoch_duration)
         print("DEBUG", val_epoch_result)
 
         self.log_dict(val_epoch_result)

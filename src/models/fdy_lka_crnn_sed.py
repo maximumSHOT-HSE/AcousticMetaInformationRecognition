@@ -36,14 +36,14 @@ class ContextGating(nn.Module):
 
 class SoftmaxWithTemperature(nn.Module):
     
-    def __init__(self, dim, temperature: int = 31):
+    def __init__(self, dim, temperature: int = 30):
         super().__init__()
         self.dim = dim
         self.temperature = temperature
 
     def forward(self, x):
         return F.softmax(x / self.temperature, dim=self.dim)
-    
+
 
 class FDY(nn.Module):
     """
@@ -208,20 +208,11 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         self.use_log_mel_spec_derivative_over_time = use_log_mel_spec_derivative_over_time
 
         self.stem = nn.Sequential(
-            nn.Conv2d(in_channels=1, out_channels=16, kernel_size=3, stride=1, padding=1),
-            nn.BatchNorm2d(16),
-            GatedLinearUnit(16),
+            nn.Conv2d(in_channels=1, out_channels=channels[0], kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(channels[0]),
+            GatedLinearUnit(channels[0]),
             nn.AvgPool2d(kernel_size=2)
         )
-
-        # self.fdy_lka_blocks = nn.Sequential(
-        #     FDY_LKA_Block(in_channels=16, out_channels=32, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(2, 2)),
-        #     FDY_LKA_Block(in_channels=32, out_channels=64, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-        #     FDY_LKA_Block(in_channels=64, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-        #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-        #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2)),
-        #     FDY_LKA_Block(in_channels=128, out_channels=128, n_basis_kernels=4, kernel_size=3, avg_kernel_size=(1, 2))
-        # )
 
         self.fdy_lka_blocks = []
         for i in range(len(kernel_size)):
@@ -238,12 +229,12 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
             self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
         
         if self.use_embeddings:
-            self.proj = nn.Linear(768 + 128, 128)
+            self.proj = nn.Linear(768 + channels[-1], channels[-1])
 
-        self.rnn = nn.GRU(input_size=128, hidden_size=128, num_layers=2, batch_first=True, bidirectional=True)
-        self.fc = nn.Sequential(nn.Linear(256, 10), nn.Sigmoid())
+        self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
+        self.fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Sigmoid())
         
-        self.attn_fc = nn.Sequential(nn.Linear(256, 10), nn.Softmax(dim=1))  # 1 is the time axis
+        self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
 
     def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor, embeddings: torch.tensor = None) -> torch.tensor:
         """
