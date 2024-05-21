@@ -132,11 +132,13 @@ class CPMobile(nn.Module):
         self.train_steps = []
         self.validation_steps = []
 
-    def forward(self, x):
-        x = self.subsampling(x)
-        x = self.encoder(x)
-        x = self.head(x)
-        return x
+    def forward(self, log_mel_spec):
+        # log_mel_spec: [batch_size, n_mels, T_in]
+        log_mel_spec = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T_in]
+        log_mel_spec = self.subsampling(log_mel_spec)
+        log_mel_spec = self.encoder(log_mel_spec)
+        log_mel_spec = self.head(log_mel_spec)
+        return log_mel_spec
 
     # def configure_optimizers(self):
     #     optimizer = torch.optim.AdamW(

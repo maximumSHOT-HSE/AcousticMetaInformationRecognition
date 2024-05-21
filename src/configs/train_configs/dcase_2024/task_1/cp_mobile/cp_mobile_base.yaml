@@ -1,5 +1,5 @@
 model:
-  class_name: src.trainers.mean_teacher.MeanTeacher
+  class_name: src.trainers.asc_supervised.AcousticSceneClassificationSupervised
 
   net:
     class_name: src.models.cp_mobile.CPMobile
@@ -139,8 +139,8 @@ model:
   augs:
     spec_aug:
       p: 0.5
-      time_mask_ratio: 0.15
-      freq_mask_ratio: 0.15
+      time_mask_ratio: 0.2
+      freq_mask_ratio: 0.2
 
   train_ds:
     data_config_path: src/configs/data_configs/dcase_2024/task_1/dcase_2024_task_1_train_data_config_split100.yaml
@@ -162,21 +162,24 @@ model:
     weight_decay: 0.001
 
   lr_scheduler:
-    class_name: torch.optim.lr_scheduler.CosineAnnealingLR
-    T_max: 50000
+    class_name: src.schedulers.linear_inc_plateau_dec_scheduler.LinearIncPlateauDecScheduler
+    inc_steps: 3_500
+    plateau_steps: 20_000
+    dec_steps: 4_000
+    peak_value: 1e-3
 
 checkpoints_saving:
   save_last: true
   save_top_k: 3
-  monitor: null
-  mode: null
-  every_n_epochs: null
+  monitor: "val/tot_recall_score"
+  mode: "max"
+  every_n_epochs: 1
 
 trainer:
-  max_epochs: 100
+  max_epochs: 75
   accelerator: auto
   devices: 1
-  check_val_every_n_epoch: null
+  check_val_every_n_epoch: 1
 
 logger:
   exp_name: "CP_MOBILE_ASC_MODEL"

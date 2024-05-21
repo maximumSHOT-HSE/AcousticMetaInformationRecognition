@@ -32,11 +32,6 @@ parts:
         embeddings_dir: desed_v2/out/beats_embeddings/train/weak
         meta:           desed_v2/out/metadata/train/weak.filtered.features.beats_embeddings.tsv
 
-      - audio_dir:      audioset/audio/balanced_train
-        mel_specs_dir:  audioset/mel_specs/balanced_train
-        embeddings_dir: audioset/beats_embeddings/balanced_train
-        meta:           audioset/metadata/balanced_train.filtered.features.beats_embeddings.tsv
-
     type: weak
 
   unlabel_in_domain:
