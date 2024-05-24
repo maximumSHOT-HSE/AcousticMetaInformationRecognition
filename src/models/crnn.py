@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from typing import List, Tuple
+from src.utils import calculate_number_of_parameters
 
 
 class GLU(nn.Module):
@@ -99,6 +100,15 @@ class CNN(nn.Module):
         # conv features
         x = self.cnn(x)
         return x
+    
+    def describe_size(self, name: str = "cnn", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
+        for i, b in enumerate(self.cnn):
+            print(f"{tab}  {name}.block[{i}] params : {calculate_number_of_parameters(b)} | "
+                  f"{round(100 * calculate_number_of_parameters(b) / total_params, 2)}%")
 
 
 class CRNN(nn.Module):
@@ -130,12 +140,12 @@ class CRNN(nn.Module):
             self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
         
         if self.use_embeddings:
-            self.proj = nn.Linear(768 + 128, 128)
+            self.proj = nn.Linear(768 + channels[-1], channels[-1])
 
-        self.rnn = nn.GRU(input_size=128, hidden_size=128, num_layers=2, batch_first=True, bidirectional=True)
-        self.fc = nn.Sequential(nn.Linear(256, 10), nn.Sigmoid())
-        
-        self.attn_fc = nn.Sequential(nn.Linear(256, 10), nn.Softmax(dim=1))  # 1 is the time axis
+        self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
+        self.fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Sigmoid())
+
+        self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
 
     def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor, embeddings: torch.tensor = None) -> torch.tensor:
         """
@@ -188,6 +198,19 @@ class CRNN(nn.Module):
         weak_pred = torch.clamp(weak_pred, min=0, max=1)
 
         return strong_pred, weak_pred
+    
+    def describe_size(self, name: str = "crnn", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
+        self.cnn.describe_size(name + ".cnn", tab + "  ", total_params)
+        print(f"{tab}  {name}.rnn params : {calculate_number_of_parameters(self.rnn)} | "
+              f"{round(100 * calculate_number_of_parameters(self.rnn) / total_params, 2)}%")
+        print(f"{tab}  {name}.fc params : {calculate_number_of_parameters(self.fc)} | "
+              f"{round(100 * calculate_number_of_parameters(self.fc) / total_params, 2)}%")
+        print(f"{tab}  {name}.attn_fc params : {calculate_number_of_parameters(self.attn_fc)} | "
+              f"{round(100 * calculate_number_of_parameters(self.attn_fc) / total_params, 2)}%")
 
 
 if __name__ == "__main__":

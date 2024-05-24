@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from typing import List, Tuple
+from src.utils import calculate_number_of_parameters
 
 
 class GatedLinearUnit(nn.Module):
@@ -189,6 +190,12 @@ class FDY_LKA_Block(nn.Module):
     def forward(self, x):
         x = self.block(x)
         return x
+    
+    def describe_size(self, name: str = "", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
 
 
 class FDY_LKA_CRNN_SED_Model(nn.Module):
@@ -291,6 +298,22 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         weak_pred = torch.clamp(weak_pred, min=0, max=1)
 
         return strong_pred, weak_pred
+    
+    def describe_size(self, name: str = "fdy_lka_crnn", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
+        print(f"{tab}  {name}.stem params : {calculate_number_of_parameters(self.stem)} | "
+              f"{round(100 * calculate_number_of_parameters(self.stem) / total_params, 2)}%")
+        for i, b in enumerate(self.fdy_lka_blocks):
+            b.describe_size(name + ".block[{i}]", tab + "  ", total_params)
+        print(f"{tab}  {name}.rnn params : {calculate_number_of_parameters(self.rnn)} | "
+              f"{round(100 * calculate_number_of_parameters(self.rnn) / total_params, 2)}%")
+        print(f"{tab}  {name}.fc params : {calculate_number_of_parameters(self.fc)} | "
+              f"{round(100 * calculate_number_of_parameters(self.fc) / total_params, 2)}%")
+        print(f"{tab}  {name}.attn_fc params : {calculate_number_of_parameters(self.attn_fc)} | "
+              f"{round(100 * calculate_number_of_parameters(self.attn_fc) / total_params, 2)}%")
 
 
 if __name__ == "__main__":

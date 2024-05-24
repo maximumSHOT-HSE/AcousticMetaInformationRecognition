@@ -28,15 +28,19 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
+        self.features_extractor = load_class_by_args(cfg.features_extractor)
         self.net = load_class_by_args(cfg.net)
         self.train_dl = self.build_dataloader(cfg.train_ds) if "train_ds" in cfg else None
         self.val_dl = self.build_dataloader(cfg.val_ds) if "val_ds" in cfg else None
         self.val_steps = []
-        self.label_ids = self.net.label_ids
+        self.label_ids = cfg.label_ids
 
     def build_dataloader(self, cfg):
         return DataLoader(
-            DCASE2024Task1Dataset(cfg=OmegaConf.load(cfg.data_config_path)),
+            DCASE2024Task1Dataset(
+                cfg=OmegaConf.load(cfg.data_config_path),
+                features_extractor=self.features_extractor
+            ),
             **cfg.dataloader
         )
 
@@ -66,13 +70,6 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
     def training_step(self, batch, batch_indx):
         mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
         labels = batch["label"].reshape(-1)           # [batch_size]
-
-        if "spec_aug" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.spec_aug.p:
-            freq_mask_param = int(self.cfg.augs.spec_aug.freq_mask_ratio * mel_spec.shape[1])
-            mel_spec = FrequencyMasking(freq_mask_param=freq_mask_param)(mel_spec)
-
-            time_mask_param = int(self.cfg.augs.spec_aug.time_mask_ratio * mel_spec.shape[2])
-            mel_spec = TimeMasking(time_mask_param=time_mask_param)(mel_spec)
 
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
 

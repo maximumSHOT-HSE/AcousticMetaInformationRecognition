@@ -1,4 +1,5 @@
 import torch.nn as nn
+from src.utils import calculate_number_of_parameters
 
 
 class Subsampling(nn.Module):
@@ -34,3 +35,13 @@ class Subsampling(nn.Module):
         x = self.conv1(x)
         x = self.conv2(x)
         return x
+
+    def describe_size(self, name: str = "", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params: {n_params} | {round(100 * n_params / total_params, 2)}%")
+        print(f"{tab}  {name}.conv1 params: {calculate_number_of_parameters(self.conv1)} | "
+              f"{round(100 * calculate_number_of_parameters(self.conv1) / total_params, 2)}%")
+        print(f"{tab}  {name}.conv2 params: {calculate_number_of_parameters(self.conv2)} | "
+              f"{round(100 * calculate_number_of_parameters(self.conv2) / total_params, 2)}%")

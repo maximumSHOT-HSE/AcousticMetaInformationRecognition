@@ -12,6 +12,8 @@ from pytorch_lightning.loggers import TensorBoardLogger
 from pytorch_lightning.callbacks import LearningRateMonitor, ModelCheckpoint
 import pytorch_lightning as pl
 import torch
+import shutil
+from src.utils import override_config
 
 
 def get_parser():
@@ -25,50 +27,20 @@ def parse_args():
 
 
 def main(args):
-    run_aux_thread = True
-    aux_thread = None
-    if torch.cuda.is_available():
-        gb = 20
-        X = torch.randn(gb * 1024 * 1024 * 1024 // 4).to("cuda")
-        x = torch.randn(20240, 1024).to("cuda")
-        from threading import Thread
-        import torch.nn as nn
-        import torch.nn.functional as F
-        import torch.optim as optim
-        M = nn.Linear(1024, 100).to("cuda").train()
-        opt = optim.AdamW(M.parameters(), lr=1e-3)
-        def worker():
-            while run_aux_thread:
-                y = M(x)
-                l = F.mse_loss(y, y * y)
-                l.backward()
-                opt.step()
-        aux_thread = Thread(target=worker)
-        aux_thread.start()
-
     cfg = OmegaConf.load(args.train_config_yaml_path)
-    tb_logger = TensorBoardLogger(
-        save_dir=os.path.join(os.path.dirname(args.train_config_yaml_path), "logs", cfg.logger.exp_name),
-        name=cfg.logger.exp_name
-    )
+    exp_dir = os.path.dirname(args.train_config_yaml_path)
+
+    log_dir = os.path.join(exp_dir, "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    tb_logger = TensorBoardLogger(save_dir=log_dir, name=cfg.logger.exp_name)
 
     model = load_class_by_config(cfg.model)
 
-    train_ds = load_class_by_config(cfg.data.datasets.train_dataset)
-    dev_ds = load_class_by_config(cfg.data.datasets.dev_dataset)
-    
-    train_dl = DataLoader(
-        dataset=train_ds,
-        **cfg.data.dataloaders.train_dataloader
+    lr_monitor = LearningRateMonitor()
+    model_checkpoint_callback = ModelCheckpoint(
+        dirpath=os.path.join(exp_dir, "checkpoints"),
+        **cfg.checkpoints_saving
     )
-    
-    dev_dl = DataLoader(
-        dataset=dev_ds,
-        **cfg.data.dataloaders.dev_dataloader
-    )
-    
-    lr_monitor = LearningRateMonitor(logging_interval='epoch')
-    model_checkpoint_callback = ModelCheckpoint(**cfg.checkpoints_saving)
 
     trainer = pl.Trainer(
         logger=tb_logger,
@@ -78,16 +50,8 @@ def main(args):
         ],
         **cfg.trainer
     )
-    
-    trainer.fit(
-        model=model,
-        train_dataloaders=train_dl,
-        val_dataloaders=dev_dl
-    )
 
-    if aux_thread is not None:
-        run_aux_thread = False
-        aux_thread.join()
+    trainer.fit(model=model)
 
 
 if __name__ == "__main__":

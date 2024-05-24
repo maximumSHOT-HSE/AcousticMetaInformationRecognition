@@ -1,0 +1,44 @@
+label_name_to_id:
+  Alarm_bell_ringing:           0
+  Blender:                      1
+  Cat:                          2
+  Dishes:                       3
+  Dog:                          4
+  Electric_shaver_toothbrush:   5
+  Frying:                       6
+  Running_water:                7
+  Speech:                       8
+  Vacuum_cleaner:               9
+
+parts:
+  synthetic_strong:
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/train/synthetic21_train/soundscapes
+        mel_specs_dir:  desed_v2/out/mel_specs/train/synthetic21_train/soundscapes
+        embeddings_dir: desed_v2/out/beats_embeddings_BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt/train/synthetic21_train/soundscapes
+        meta:           desed_v2/out/metadata/train/synthetic21_train/soundscapes.features.BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.tsv
+
+      - audio_dir:      audioset_strong/audio
+        mel_specs_dir:  audioset_strong/mel_specs
+        embeddings_dir: audioset_strong/beats_embeddings_BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt
+        meta:           audioset_strong/metadata/audioset_strong_train.filtered.features.BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.tsv
+
+    type: strong
+
+  weak:
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/train/weak
+        mel_specs_dir:  desed_v2/out/mel_specs/train/weak
+        embeddings_dir: desed_v2/out/beats_embeddings_BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt/train/weak
+        meta:           desed_v2/out/metadata/train/weak.filtered.features.BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.tsv
+
+    type: weak
+
+  unlabel_in_domain:
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/train/unlabel_in_domain
+        mel_specs_dir:  desed_v2/out/mel_specs/train/unlabel_in_domain
+        embeddings_dir: desed_v2/out/beats_embeddings_BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt/train/unlabel_in_domain/
+        meta:           desed_v2/out/metadata/train/unlabel_in_domain.filtered.features.BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.tsv
+
+    type: unlabel

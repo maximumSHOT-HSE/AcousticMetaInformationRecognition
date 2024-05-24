@@ -1,5 +1,6 @@
 from copy import deepcopy
 from omegaconf.listconfig import ListConfig
+import torch.nn as nn
 
 
 def load_class_by_path(path):
@@ -39,3 +40,7 @@ def override_config(cfg, overrides: dict):
     for k, v in overrides.items():
         cfg = ovveride_key(cfg, k, v)
     return cfg
+
+
+def calculate_number_of_parameters(model: nn.Module) -> int:
+    return sum(p.numel() for p in model.parameters())

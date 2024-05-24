@@ -3,6 +3,7 @@ import torch.nn as nn
 from src.utils import load_class_by_config
 import torch
 import torch.nn.functional as F
+from src.utils import calculate_number_of_parameters
 
 
 class GRN(nn.Module):
@@ -96,6 +97,19 @@ class CPMobileBlock(nn.Module):
         x = self.after_block_activation(x)
         return x
 
+    def describe_size(self, name: str = "", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params        
+        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
+        print(f"{tab}  {name}.block params : {calculate_number_of_parameters(self.block)} | "
+              f"{round(100 * calculate_number_of_parameters(self.block) / total_params, 2)}%")
+        if self.use_shortcut:
+            print(f"{tab}  {name}.shortcut params : {calculate_number_of_parameters(self.shortcut)} | "
+                  f"{round(100 * calculate_number_of_parameters(self.shortcut) / total_params, 2)}%")
+        print(f"{tab}  {name}.after_block_norm params : {calculate_number_of_parameters(self.after_block_norm)} | "
+              f"{round(100 * calculate_number_of_parameters(self.after_block_norm) / total_params, 2)}%")
+
 
 class CPMobileEncoder(nn.Module):
     
@@ -111,6 +125,14 @@ class CPMobileEncoder(nn.Module):
         for block in self.blocks:
             x = block(x)
         return x
+
+    def describe_size(self, name: str = "", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {round(100 * n_params / total_params, 2)}%")
+        for i, b in enumerate(self.blocks):
+            b.describe_size(name + f".block[{i}]", tab + "  ", total_params)
 
 
 class CPMobile(nn.Module):
@@ -140,74 +162,11 @@ class CPMobile(nn.Module):
         log_mel_spec = self.head(log_mel_spec)
         return log_mel_spec
 
-    # def configure_optimizers(self):
-    #     optimizer = torch.optim.AdamW(
-    #         self.parameters(), 
-    #         lr=self.config.optimizer.lr,
-    #         weight_decay=self.config.optimizer.weight_decay
-    #     )
-    #     return {
-    #         'optimizer': optimizer
-    #     }
-
-    # def training_step(self, train_batch, batch_idx):
-    #     x, files, labels, devices, cities = train_batch
-    #     y_hat = self.forward(x)
-    #     label_loss = F.cross_entropy(y_hat, labels)
-    #     data = {
-    #         "loss": label_loss
-    #     }
-    #     self.train_steps.append(data)
-    #     return data
-    
-    # def on_train_epoch_end(self):
-    #     avg_loss = torch.stack([x['loss'] for x in self.train_steps]).mean()
-    #     self.log_dict({'loss/train': avg_loss})
-    #     self.train_steps = []
-
-    # def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
-    #     x, files, labels, devices, cities = batch
-    #     y_hat = self.forward(x)
-    #     return y_hat.detach().cpu()
-
-    # def validation_step(self, val_batch, batch_idx):
-    #     x, files, labels, devices, cities = val_batch
-    #     y_hat = self.forward(x)
-    #     samples_loss = F.cross_entropy(y_hat, labels, reduction="none")
-
-    #     _, preds = torch.max(y_hat, dim=1)
-        
-    #     results = {
-    #         "labels": labels.detach().cpu().reshape(-1),
-    #         "preds": preds.detach().cpu().reshape(-1),
-    #         "losses": samples_loss.detach().cpu().reshape(-1)
-    #     }
-
-    #     self.validation_steps.append(results)
-
-    #     return results
-
-    # def on_validation_epoch_end(self):
-    #     labels = torch.cat([x["labels"] for x in self.validation_steps])
-    #     preds = torch.cat([x["preds"] for x in self.validation_steps])
-    #     losses = torch.cat([x["losses"] for x in self.validation_steps])
-        
-    #     logs = {
-    #         "loss": losses.mean().item(),
-    #         "accuracy_score": accuracy_score(y_true=labels, y_pred=preds),
-    #         "f1_score": f1_score(y_true=labels, y_pred=preds, average="macro"),
-    #         "precision_score": precision_score(y_true=labels, y_pred=preds, average="macro"),
-    #         "recall_score": recall_score(y_true=labels, y_pred=preds, average="macro")
-    #     }
-        
-    #     for i, l in enumerate(self.label_ids):
-    #         y_true = (labels == i).long()
-    #         y_pred = (preds == i).long()
-
-    #         logs[f"{l}.accuracy_score"] = accuracy_score(y_true=y_true, y_pred=y_pred)
-    #         logs[f"{l}.f1_score"] = f1_score(y_true=y_true, y_pred=y_pred)
-    #         logs[f"{l}.precision_score"] = precision_score(y_true=y_true, y_pred=y_pred)
-    #         logs[f"{l}.recall_score"] = recall_score(y_true=y_true, y_pred=y_pred)
-
-    #     self.log_dict(logs)
-    #     self.validation_steps = []
+    def describe_size(self, name: str = "cp_mobile", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
+        self.subsampling.describe_size(name + ".subsampling", tab + "  ", total_params)
+        self.encoder.describe_size(name + ".encoder", tab + "  ", total_params)
+        self.head.describe_size(name + ".head", tab + "  ", total_params)

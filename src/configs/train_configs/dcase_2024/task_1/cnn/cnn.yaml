@@ -1,0 +1,82 @@
+model:
+  class_name: src.trainers.asc_supervised.AcousticSceneClassificationSupervised
+
+  label_ids:
+    - airport
+    - bus
+    - metro
+    - metro_station
+    - park
+    - public_square
+    - shopping_mall
+    - street_pedestrian
+    - street_traffic
+    - tram
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15 
+
+  net:
+    class_name: src.models.cnn.CNNClassifier
+
+    n_labels: 10
+    use_embeddings: false
+    use_log_mel_spec_derivative_over_time: false
+
+    channels: [1, 16, 32, 54, 54, 54, 54, 54]
+    kernel_size: [3, 3, 3, 3, 3, 3, 3]
+    avg_kernel_size: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+
+  train_ds:
+    data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
+    dataloader:
+      num_workers: 4
+      batch_size: 256
+      shuffle: true
+  
+  val_ds:
+    data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
+    dataloader:
+      num_workers: 4
+      batch_size: 256
+      shuffle: False
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: src.schedulers.linear_inc_plateau_dec_scheduler.LinearIncPlateauDecScheduler
+    inc_steps: 3_500
+    plateau_steps: 20_000
+    dec_steps: 4_000
+    peak_value: 1e-3
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val/tot_recall_score"
+  mode: "max"
+  every_n_epochs: 1
+
+trainer:
+  max_epochs: 75
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: 1
+
+logger:
+  exp_name: "CNN"

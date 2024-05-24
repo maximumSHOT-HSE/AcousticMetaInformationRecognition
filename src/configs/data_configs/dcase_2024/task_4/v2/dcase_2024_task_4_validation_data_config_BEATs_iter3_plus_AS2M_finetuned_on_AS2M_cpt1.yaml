@@ -1,0 +1,30 @@
+label_name_to_id:
+  Alarm_bell_ringing:           0
+  Blender:                      1
+  Cat:                          2
+  Dishes:                       3
+  Dog:                          4
+  Electric_shaver_toothbrush:   5
+  Frying:                       6
+  Running_water:                7
+  Speech:                       8
+  Vacuum_cleaner:               9
+
+parts:
+  dcase_2018:
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/validation/validation
+        mel_specs_dir:  desed_v2/out/mel_specs/validation/validation
+        embeddings_dir: desed_v2/out/beats_embeddings_BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt/validation/validation
+        meta:           desed_v2/out/metadata/validation/validation.filtered.features.BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.tsv
+
+    type: strong
+
+  synthetic_2021:
+    sub_parts:
+      - audio_dir:      desed_v2/out/audio/validation/synthetic21_validation/soundscapes
+        mel_specs_dir:  desed_v2/out/mel_specs/validation/synthetic21_validation/soundscapes
+        embeddings_dir: desed_v2/out/beats_embeddings_BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.pt/validation/synthetic21_validation/soundscapes
+        meta:           desed_v2/out/metadata/validation/synthetic21_validation/soundscapes.features.BEATs_iter3_plus_AS2M_finetuned_on_AS2M_cpt1.tsv
+
+    type: strong

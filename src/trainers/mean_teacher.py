@@ -29,6 +29,7 @@ class MeanTeacher(pl.LightningModule):
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
+        self.features_extractor = load_class_by_args(cfg.features_extractor)
         self.net = load_class_by_args(cfg.net)
         self.teacher_net = deepcopy(self.net)
         self.train_dl = self.build_train_dataloader(cfg.train_ds) if "train_ds" in cfg else None
@@ -42,12 +43,14 @@ class MeanTeacher(pl.LightningModule):
             part_name: DCASE2024Task4Dataset(
                 params,
                 data_cfg.label_name_to_id,
-                out_n_frames_scale=cfg.out_n_frames_scale
+                out_n_frames_scale=cfg.out_n_frames_scale,
+                features_extractor=self.features_extractor
             )
             for part_name, params in data_cfg.parts.items()
         }
         self.train_datasets_list = [datasets_dict[part.name] for part in cfg.batch_parts]
         self.train_batch_sizes = [part.batch_size for part in cfg.batch_parts]
+        self.train_batch_parts = cfg.batch_parts
         datasets_samplers = [RandomSampler(ds) for ds in self.train_datasets_list]
         return DataLoader(
             ConcatDataset(self.train_datasets_list),
@@ -66,6 +69,7 @@ class MeanTeacher(pl.LightningModule):
                     params,
                     data_cfg.label_name_to_id,
                     out_n_frames_scale=cfg.out_n_frames_scale,
+                    features_extractor=self.features_extractor,
                     id=i
                 )
             )
@@ -105,15 +109,7 @@ class MeanTeacher(pl.LightningModule):
         labels = batch["label"]                       # [batch_size, n_labels, T_out]
         embeddings = batch.get("embedding", None)     # [batch_size, emd_bim, T_emb]
 
-        if "spec_aug" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.spec_aug.p:
-            freq_mask_param = int(self.cfg.augs.spec_aug.freq_mask_ratio * mel_spec.shape[1])
-            mel_spec = FrequencyMasking(freq_mask_param=freq_mask_param)(mel_spec)
-
-            time_mask_param = int(self.cfg.augs.spec_aug.time_mask_ratio * mel_spec.shape[2])
-            mel_spec = TimeMasking(time_mask_param=time_mask_param)(mel_spec)
-
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
-
         batch_size, n_labels, T_out = labels.shape
 
         if self.cfg.get("mask_lens", False):
@@ -126,48 +122,61 @@ class MeanTeacher(pl.LightningModule):
         else:
             mask_lens = torch.ones_like(labels).bool().to(labels.device)  # [batch_size, n_labels, T_out]
 
-        synth_start, weak_start, unlabel_start = [0] + np.cumsum(self.train_batch_sizes)[:-1].tolist()
-
-        synth_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
-        weak_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
-        unlabel_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
-
-        synth_mask[synth_start: weak_start] = 1
-        weak_mask[weak_start: unlabel_start] = 1
-        unlabel_mask[unlabel_start:] = 1
+        part_name_to_mask = {}
+        current_part_index = 0
+        for i, train_batch_part in enumerate(self.train_batch_parts):
+            mask = torch.zeros(batch_size).to(mel_spec.device).bool()
+            next_part_index = current_part_index + train_batch_part.batch_size
+            mask[current_part_index: next_part_index] = True
+            current_part_index = next_part_index
+            part_name_to_mask[train_batch_part.name] = mask
 
         if "mixup" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixup.p:
-            poses = [synth_start, weak_start, unlabel_start, batch_size]
-            for i in range(1, len(poses)):
-                log_mel_spec, labels, embeddings = mixup(
-                    [log_mel_spec, labels, embeddings],
-                    shuffle_segment=(poses[i - 1], poses[i])
-                )
-                
+            for part_names in self.cfg.augs.mixup.parts:
+                mixup_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
+                for part_name in part_names:
+                    mixup_mask |= part_name_to_mask[part_name]
+
+            log_mel_spec[mixup_mask], labels[mixup_mask], mixed_embeddings = mixup(
+                [log_mel_spec[mixup_mask], labels[mixup_mask], embeddings[mixup_mask] if embeddings is not None else None],
+                coef=self.cfg.augs.mixup.coef
+            )
+            if embeddings is not None:
+                embeddings[mixup_mask] = mixed_embeddings
+
             mask_lens = torch.ones_like(labels).bool().to(labels.device)  # [batch_size, n_labels, T_out]
 
+        strong_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
+        weak_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
+        for part_name, mask in part_name_to_mask.items():
+            if "strong" in part_name:
+                strong_mask |= mask
+            if "weak" in part_name:
+                weak_mask |= mask
+
         labels_weak = labels[weak_mask][:, :, 0]  # [batch_size, n_labels]
-        labels_strong = labels[synth_mask]        # [batch_size, n_labels, T_out]
+        labels_strong = labels[strong_mask]        # [batch_size, n_labels, T_out]
 
         student_pred_strong, student_pred_weak = self.net(log_mel_spec, out_frames, embeddings)
         # strong: [batch_size, n_labels, T]
         # weak: [batch_size, n_labels]
    
         student_strong_loss = F.binary_cross_entropy(
-            input=student_pred_strong[synth_mask][mask_lens[synth_mask]],
-            target=labels_strong[mask_lens[synth_mask]]
+            input=student_pred_strong[strong_mask][mask_lens[strong_mask]],
+            target=labels_strong[mask_lens[strong_mask]]
         )
         student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak)
 
-        supervised_loss = student_strong_loss + student_weak_loss
+        student_supervised_loss = student_strong_loss + student_weak_loss
 
         with torch.no_grad():
             teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec, out_frames, embeddings)
             teacher_strong_loss = F.binary_cross_entropy(
-                input=teacher_pred_strong[synth_mask][mask_lens[synth_mask]],
-                target=labels_strong[mask_lens[synth_mask]]
+                input=teacher_pred_strong[strong_mask][mask_lens[strong_mask]],
+                target=labels_strong[mask_lens[strong_mask]]
             )
             teacher_weak_loss = F.binary_cross_entropy(input=teacher_pred_weak[weak_mask], target=labels_weak)
+            teacher_supervised_loss = teacher_strong_loss + teacher_weak_loss
 
         self_supervised_strong_loss = F.mse_loss(
             input=student_pred_strong[mask_lens], target=teacher_pred_strong[mask_lens])
@@ -178,14 +187,15 @@ class MeanTeacher(pl.LightningModule):
         
         weight = self.self_sup_weight_scheduler._get_lr()
 
-        tot_loss = supervised_loss + self_supervised_loss * weight
+        tot_loss = student_supervised_loss + self_supervised_loss * weight
 
         self.log("train/self_sup_weight", weight)
         self.log("train/student/strong_loss", student_strong_loss)
         self.log("train/student/weak_loss", student_weak_loss)
         self.log("train/teacher/strong_loss", teacher_strong_loss)
         self.log("train/teacher/weak_loss", teacher_weak_loss)
-        self.log("train/supervised_loss", supervised_loss)
+        self.log("train/teacher/supervised_loss", teacher_supervised_loss)
+        self.log("train/student_supervised_loss", student_supervised_loss)
         self.log("train/self_supervised_strong_loss", self_supervised_strong_loss)
         self.log("train/self_supervised_weak_loss", self_supervised_weak_loss)
         self.log("train/self_supervised_loss", self_supervised_loss)
@@ -242,101 +252,88 @@ class MeanTeacher(pl.LightningModule):
                 for part_id, part_name in enumerate(self.val_datasets_part_names):
                     assert len(self.val_datasets_list[part_id].sub_parts) == 1
                     ground_truth_tsv_path = self.val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
-                    print(f"DEBUG, predictor = {predictor} | part_id = {part_id} | part_name = {part_name} | gt_tsv_path = {ground_truth_tsv_path}", flush=True)
-                    for median_filter_size in self.cfg.postprocessing.median_filter.sizes:
-                        with tempfile.TemporaryDirectory() as tmpdirname:
-                            # tmpdirname = os.path.join(self.trainer.log_dir, "..", "debug_dir")
-                            # tmpdirname = os.path.join(
-                            #     tmpdirname,
-                            #     f"step-{self.self_sup_weight_scheduler.get_step_num()}",
-                            #     part_name,
-                            #     predictor,
-                            #     f"median_filter_size_{median_filter_size}"
-                            # )
-                            # os.makedirs(tmpdirname, exist_ok=True)
-                            durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
-                            print(f"\tdurations_tsv_path = {durations_tsv_path}")
-                            self.val_datasets_list[part_id] \
-                                .sub_parts[0]["df"][["filename", "duration"]] \
-                                .drop_duplicates(subset=["filename"]) \
-                                .reset_index(drop=True) \
-                                .to_csv(durations_tsv_path, sep="\t", index=False)
+                    median_filter_size = self.cfg.postprocessing.median_filter_size
+                    with tempfile.TemporaryDirectory() as tmpdirname:
+                        durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
+                        self.val_datasets_list[part_id] \
+                            .sub_parts[0]["df"][["filename", "duration"]] \
+                            .drop_duplicates(subset=["filename"]) \
+                            .reset_index(drop=True) \
+                            .to_csv(durations_tsv_path, sep="\t", index=False)
 
-                            scores_dir = os.path.join(tmpdirname, "scores")
-                            os.makedirs(scores_dir, exist_ok=True)
+                        scores_dir = os.path.join(tmpdirname, "scores")
+                        os.makedirs(scores_dir, exist_ok=True)
 
-                            arrs = []
-                            for val_step in self.val_steps:
-                                for sample_strong_pred, T, sample_id in zip(
-                                    val_step[f"{predictor}_pred_strong"],
-                                    val_step["out_frames"],
-                                    val_step["ids"]
-                                ):
-                                    if sample_id != part_id:
-                                        continue
-                                    arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
-                                    arrs.append(arr)
+                        arrs = []
+                        for val_step in self.val_steps:
+                            for sample_strong_pred, T, sample_id in zip(
+                                val_step[f"{predictor}_pred_strong"],
+                                val_step["out_frames"],
+                                val_step["ids"]
+                            ):
+                                if sample_id != part_id:
+                                    continue
+                                arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
+                                arrs.append(arr)
 
-                            labels = self.val_datasets_list[part_id].labels
+                        labels = self.val_datasets_list[part_id].labels
 
-                            print(f"\tlabels = {labels}")
-
-                            for i, arr in enumerate(arrs):
-                                meta_info = self.val_datasets_list[part_id].get_meta_info(i)[0]  # any row
-                                T = arr.shape[0]
-                                sed_scores_eval.io.write_sed_scores(
-                                    arr,
-                                    os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
-                                    timestamps=np.arange(T + 1) * meta_info["duration"] / T,
-                                    event_classes=labels
-                                )
-
-                            psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
-                                scores=scores_dir,
-                                ground_truth=ground_truth_tsv_path,
-                                audio_durations=durations_tsv_path,
-                                dtc_threshold=0.7,
-                                gtc_threshold=0.7,
-                                alpha_st=1,
-                                alpha_ct=0,
-                                max_efpr=100,
+                        for i, arr in enumerate(arrs):
+                            meta_info = self.val_datasets_list[part_id].get_meta_info(i)[0]  # any row
+                            T = arr.shape[0]
+                            sed_scores_eval.io.write_sed_scores(
+                                arr,
+                                os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
+                                timestamps=np.arange(T + 1) * meta_info["duration"] / T,
+                                event_classes=labels
                             )
-                            print(f"PSDS1 = {psds1}")
-                            val_epoch_result[f"val_{predictor}_psds1_median_filter_size_{median_filter_size}/{part_name}"] = psds1
 
-                            # psds2, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
-                            #     scores=scores_dir,
-                            #     ground_truth=ground_truth_tsv_path,
-                            #     audio_durations=durations_tsv_path,
-                            #     dtc_threshold=0.7,
-                            #     gtc_threshold=0.7,
-                            #     alpha_st=1,
-                            #     alpha_ct=0,
-                            #     max_efpr=100,
-                            # )
-                            # print(f"PSDS2 = {psds2}")
-                            # val_epoch_result[f"val_{predictor}_psds2_median_filter_size_{median_filter_size}/{part_name}"] = psds2
+                        psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
+                            scores=scores_dir,
+                            ground_truth=ground_truth_tsv_path,
+                            audio_durations=durations_tsv_path,
+                            dtc_threshold=0.7,
+                            gtc_threshold=0.7,
+                            alpha_st=1,
+                            alpha_ct=0,
+                            max_efpr=100,
+                        )
+                        print(f"PSDS1 = {psds1}")
+                        val_epoch_result[f"val_{predictor}_psds1_median_filter_size/{part_name}"] = psds1
 
-                            collar_based_metrics = collar_based.reference.metrics(
-                                scores=scores_dir,
-                                ground_truth=ground_truth_tsv_path,
-                                threshold=0.5,
-                                collar=0.2,
-                                offset_collar_rate=0.2,
-                            )
-                            class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
-                            avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
-            
-                            print("LOG", predictor, part_name, median_filter_size, flush=True)
+                        # psds2, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
+                        #     scores=scores_dir,
+                        #     ground_truth=ground_truth_tsv_path,
+                        #     audio_durations=durations_tsv_path,
+                        #     dtc_threshold=0.7,
+                        #     gtc_threshold=0.7,
+                        #     alpha_st=1,
+                        #     alpha_ct=0,
+                        #     max_efpr=100,
+                        # )
+                        # print(f"PSDS2 = {psds2}")
+                        # val_epoch_result[f"val_{predictor}_psds2_median_filter_size/{part_name}"] = psds2
 
-                            for metric_name, avg_metric_value in avg_metrics.items():
-                                if metric_name in avg_metric_value:
-                                    val_epoch_result[f"val_{predictor}_{metric_name}_{median_filter_size}/{part_name}"] = avg_metric_value[metric_name]
+                        collar_based_metrics = collar_based.reference.metrics(
+                            scores=scores_dir,
+                            ground_truth=ground_truth_tsv_path,
+                            threshold=0.5,
+                            collar=0.2,
+                            offset_collar_rate=0.2,
+                        )
+                        class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
+                        avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
+        
+                        print("LOG", predictor, part_name, median_filter_size, flush=True)
 
-                            for label, label_metrics in class_wise_metrics.items():
-                                for metric_name, metric_value in label_metrics.items():
-                                    if metric_name in metric_value:
-                                        val_epoch_result[f"val_{predictor}_{metric_name}_{median_filter_size}_{label}/{part_name}"] = metric_value[metric_name]
+                        for metric_name, avg_metric_value in avg_metrics.items():
+                            if metric_name in avg_metric_value:
+                                val_epoch_result[f"val_{predictor}_{metric_name}/{part_name}"] = avg_metric_value[metric_name]
+
+                        for label, label_metrics in class_wise_metrics.items():
+                            for metric_name, metric_value in label_metrics.items():
+                                if metric_name in metric_value:
+                                    val_epoch_result[f"val_{predictor}_{metric_name}_{label}/{part_name}"] = metric_value[metric_name]
 
         end_time = time()
         val_epoch_duration = end_time - start_time

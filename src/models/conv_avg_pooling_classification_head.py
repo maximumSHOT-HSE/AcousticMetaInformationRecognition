@@ -1,5 +1,6 @@
 import torch.nn as nn
 import torch
+from src.utils import calculate_number_of_parameters
 
 
 class ConvAvgPoolClassificationHead(nn.Module):
@@ -26,3 +27,10 @@ class ConvAvgPoolClassificationHead(nn.Module):
         x = x.squeeze(dim=2)  # [batch_size, C, 1]
         x = x.squeeze(dim=2)  # [batch_size, C]
         return x
+
+    def describe_size(self, name: str = "", tab: str = "", total_params: int = None):
+        n_params = calculate_number_of_parameters(self)
+        if total_params is None:
+            total_params = n_params
+        print(f"{tab}{name} params : {calculate_number_of_parameters(self)} | "
+              f"{round(100 * n_params / total_params, 2)}%")
