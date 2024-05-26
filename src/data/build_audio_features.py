@@ -39,7 +39,7 @@ def build_mel_spectrogram(wav_path: str) -> torch.tensor:
         sample_rate=16_000,
         n_fft=2048,
         win_length=2048,
-        hop_length=160,
+        hop_length=256,
         n_mels=128
     )(sig)
     return mel_spec
@@ -48,7 +48,6 @@ def build_mel_spectrogram(wav_path: str) -> torch.tensor:
 def FUNC(params):
     wav_path, mel_spec_path = params
     mel_spec = build_mel_spectrogram(wav_path)
-    os.makedirs(os.path.dirname(mel_spec_path), exist_ok=True)
     torch.save(mel_spec, mel_spec_path)
 
 
@@ -64,8 +63,10 @@ def main(args):
     for row in df.iloc:
         wav_path = os.path.join(args.src_wavs_dir_path, row["filename"])
         mel_spec_path = os.path.join(args.tgt_features_dir_path, row["features_filename"])
-        params.append((wav_path, mel_spec_path))
+        if os.path.exists(wav_path):
+            params.append((wav_path, mel_spec_path))
 
+    params = list(set(params))
     process_map(FUNC, params, max_workers=args.n_threads, chunksize=1)
     df.to_csv(args.tgt_features_manifest_tsv_path, sep="\t", index=False)
 

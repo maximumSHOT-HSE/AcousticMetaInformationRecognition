@@ -14,31 +14,35 @@ parts:
   real_strong:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/train/strong_label_real
+        mel_specs_dir:  desed_v3/out/mel_specs/train/strong_label_real
         embeddings_dir: null
-        meta:           desed_v3/out/metadata/train/audioset_strong.tsv
+        meta:           desed_v3/out/metadata/train/audioset_strong.features.tsv
 
     type: strong
 
   synthetic_strong:
     sub_parts:
       - audio_dir:      desed_v3/out/dcase_synth/audio/train/synthetic21_train/soundscapes
+        mel_specs_dir:  desed_v3/out/dcase_synth/mel_specs/train/synthetic21_train/soundscapes
         embeddings_dir: null
-        meta:           desed_v3/out/dcase_synth/metadata/train/synthetic21_train/soundscapes.tsv
+        meta:           desed_v3/out/dcase_synth/metadata/train/synthetic21_train/soundscapes.features.tsv
 
     type: strong
 
   weak:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/train/weak
+        mel_specs_dir:  desed_v3/out/mel_specs/train/weak
         embeddings_dir: null
-        meta:           desed_v3/out/metadata/train/weak.tsv
+        meta:           desed_v3/out/metadata/train/weak.features.tsv
 
     type: weak
 
   unlabel_in_domain:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/train/unlabel_in_domain
+        mel_specs_dir:  desed_v3/out/mel_specs/train/unlabel_in_domain
         embeddings_dir: null
-        meta:           desed_v3/out/metadata/train/unlabel_in_domain.tsv
+        meta:           desed_v3/out/metadata/train/unlabel_in_domain.features.tsv
 
     type: unlabel

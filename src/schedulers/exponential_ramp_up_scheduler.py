@@ -4,10 +4,20 @@ import torch
 
 class ExponentialRampUpScheduler:
     
-    def __init__(self, optimizer=None, ramp_up_steps=5000, exp_factor=0.999, max_value=2):
+    def __init__(
+        self,
+        optimizer=None,
+        ramp_up_steps=5000,
+        start_annealing=10_000,
+        max_steps=40_000,
+        exp_factor=0.999,
+        max_value=2
+    ):
         super().__init__()
         self.optimizer = optimizer
         self.ramp_up_steps = ramp_up_steps
+        self.start_annealing = start_annealing
+        self.max_steps = max_steps
         self.current_step = 0
         self.exp_factor = exp_factor
         self.max_value = max_value
@@ -27,9 +37,14 @@ class ExponentialRampUpScheduler:
             self.optimizer.zero_grad()
 
     def _get_lr(self):
-        x = np.clip(self.current_step, 0, self.ramp_up_steps) / self.ramp_up_steps
-        y = self.exp_factor * ((1 - x) ** 2)
-        return np.exp(y) * self.max_value
+        if self.current_step >= self.start_annealing:
+            one_steps = self.current_step - self.start_annealing
+            zero_steps = self.max_steps - self.start_annealing
+            return max(1e-9, np.cos(one_steps * np.pi / (2 * zero_steps)) * self.max_value)
+        else:    
+            x = np.clip(self.current_step, 0, self.ramp_up_steps) / self.ramp_up_steps
+            y = self.exp_factor * ((1 - x) ** 2)
+            return np.exp(y) * self.max_value
 
     def _set_lr(self, lr):
         if self.optimizer is not None:

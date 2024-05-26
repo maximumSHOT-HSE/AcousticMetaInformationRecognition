@@ -26,7 +26,7 @@ model:
     aug:
       p: 0.5
       time_mask_ratio: 0.15
-      freq_mask_ratio: 0.15 
+      freq_mask_ratio: 0.15
 
   net:
     class_name: src.models.cnn.CNNClassifier

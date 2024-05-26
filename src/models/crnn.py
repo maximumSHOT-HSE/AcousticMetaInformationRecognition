@@ -147,7 +147,7 @@ class CRNN(nn.Module):
 
         self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
 
-    def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor, embeddings: torch.tensor = None) -> torch.tensor:
+    def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor = None, embeddings: torch.tensor = None) -> torch.tensor:
         """
         log_mel_spec: tensor of shape [batch_size, n_mels, T]
         lens: tensor of shape [batch_size] contains number of frames for each of the 
@@ -198,19 +198,6 @@ class CRNN(nn.Module):
         weak_pred = torch.clamp(weak_pred, min=0, max=1)
 
         return strong_pred, weak_pred
-    
-    def describe_size(self, name: str = "crnn", tab: str = "", total_params: int = None):
-        n_params = calculate_number_of_parameters(self)
-        if total_params is None:
-            total_params = n_params
-        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
-        self.cnn.describe_size(name + ".cnn", tab + "  ", total_params)
-        print(f"{tab}  {name}.rnn params : {calculate_number_of_parameters(self.rnn)} | "
-              f"{round(100 * calculate_number_of_parameters(self.rnn) / total_params, 2)}%")
-        print(f"{tab}  {name}.fc params : {calculate_number_of_parameters(self.fc)} | "
-              f"{round(100 * calculate_number_of_parameters(self.fc) / total_params, 2)}%")
-        print(f"{tab}  {name}.attn_fc params : {calculate_number_of_parameters(self.attn_fc)} | "
-              f"{round(100 * calculate_number_of_parameters(self.attn_fc) / total_params, 2)}%")
 
 
 if __name__ == "__main__":

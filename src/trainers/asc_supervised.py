@@ -1,25 +1,16 @@
 import pytorch_lightning as pl
-from src.utils import load_class_by_config, load_class_by_args
+from src.utils import load_class_by_args
 from omegaconf import OmegaConf
 import os
-from torch.utils.data import ConcatDataset, DataLoader, RandomSampler
+from torch.utils.data import DataLoader
 from src.data.dcase_2024_task_1.dataset import DCASE2024Task1Dataset
-from src.data.dcase_2024_task_4.dataset import DCASE2024Task4Dataset
-from src.data.dcase_2024_task_4.concat_batch_sampler import ConcatDatasetBatchSampler
-from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
-from torch.optim import AdamW
 import numpy as np
 import torch
-from torchaudio.transforms import AmplitudeToDB, FrequencyMasking, TimeMasking
 import torch.nn.functional as F
 from copy import deepcopy
-from torchmetrics.classification import BinaryF1Score
 import sed_scores_eval
 import tempfile
-from sed_scores_eval import collar_based, intersection_based
-from scipy.ndimage import median_filter
-from src.data.augs import mixup
-from time import time
+from src.data.augs import mixstyle
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
 
 
@@ -58,20 +49,20 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
 
     def take_log(self, mels):
         # mels: [batch_size, n_mels, T]
-        amp_to_db = AmplitudeToDB(stype="amplitude")
-        amp_to_db.amin = 1e-5
-        log_mel_spec = amp_to_db(mels).clamp(min=-50, max=80)  # [batch_size, n_mels, T]
-        min_log_mel = torch.amin(log_mel_spec, dim=[1, 2], keepdim=True)
-        max_log_mel = torch.amax(log_mel_spec, dim=[1, 2], keepdim=True)
-        log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
-        log_mel_spec = log_mel_spec * 2 - 1
-        return log_mel_spec
+        return (mels + 1e-5).log()
 
     def training_step(self, batch, batch_indx):
         mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
         labels = batch["label"].reshape(-1)           # [batch_size]
 
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
+
+        if "mixstyle" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixstyle.p:
+            log_mel_spec = mixstyle(
+                log_mel_spec,
+                alpha=self.cfg.augs.mixstyle.alpha,
+                eps=self.cfg.augs.mixstyle.eps
+            )
 
         pred_logits = self.net(log_mel_spec)  # [batch_size, n_labels]
         
@@ -133,6 +124,8 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
         mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
         log_mel_spec = self.take_log(mel_spec)        # [batch_size, n_mels, T_in]
         with torch.no_grad():
+            self.net.half()
+            log_mel_spec = log_mel_spec.half()
             pred_logits = self.net(log_mel_spec)  # [batch_size, n_labels]
             return pred_logits.detach().cpu()
 

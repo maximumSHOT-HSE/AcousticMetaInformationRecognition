@@ -1,20 +1,35 @@
 model:
   class_name: src.trainers.asc_supervised.AcousticSceneClassificationSupervised
 
-  net:
-    class_name: src.models.cp_mobile.CPMobile
+  label_ids:
+    - airport
+    - bus
+    - metro
+    - metro_station
+    - park
+    - public_square
+    - shopping_mall
+    - street_pedestrian
+    - street_traffic
+    - tram
 
-    label_ids:
-      - airport
-      - bus
-      - metro
-      - metro_station
-      - park
-      - public_square
-      - shopping_mall
-      - street_pedestrian
-      - street_traffic
-      - tram
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
+
+  net:
+    class_name: src.models.cp_mobile_rnn.CPMobileRNN
 
     subsampling:
       class_name: src.models.subsampling.Subsampling
@@ -31,14 +46,14 @@ model:
         # ------------------------------------------------------
         - class_name: src.models.cp_mobile.CPMobileBlock
           in_channels: 32
-          exp_channels: 96
+          exp_channels: 64
           out_channels: 32
           exp_conv:
             kernel_size: 1
             stride: 1
           depth_conv:
             kernel_size: 3
-            stride: 1  # <-
+            stride: 1
             padding: 1
           proj_conv:
             kernel_size: 1
@@ -48,14 +63,31 @@ model:
 
         - class_name: src.models.cp_mobile.CPMobileBlock
           in_channels: 32
-          exp_channels: 96
+          exp_channels: 64
           out_channels: 32
           exp_conv:
             kernel_size: 1
             stride: 1
           depth_conv:
             kernel_size: 3
-            stride: 2  # <-
+            stride: 1
+            padding: 1
+          proj_conv:
+            kernel_size: 1
+            stride: 1
+          shortcut:
+            type: "id"
+
+        - class_name: src.models.cp_mobile.CPMobileBlock
+          in_channels: 32
+          exp_channels: 64
+          out_channels: 32
+          exp_conv:
+            kernel_size: 1
+            stride: 1
+          depth_conv:
+            kernel_size: 3
+            stride: [1, 2]
             padding: 1
           proj_conv:
             kernel_size: 1
@@ -63,30 +95,14 @@ model:
           shortcut:
             type: "avg"
             kernel_size: 3
-            stride: 2  # <- 
+            stride: [1, 2]
             padding: 1
 
-        - class_name: src.models.cp_mobile.CPMobileBlock
-          in_channels: 32
-          exp_channels: 96
-          out_channels: 32
-          exp_conv:
-            kernel_size: 1
-            stride: 1
-          depth_conv:
-            kernel_size: 3
-            stride: 1  # <-
-            padding: 1
-          proj_conv:
-            kernel_size: 1
-            stride: 1
-          shortcut:
-            type: "id"
         # ------------------------------------------------------  
         - class_name: src.models.cp_mobile.CPMobileBlock
           in_channels: 32 
-          exp_channels: 96
-          out_channels: 72
+          exp_channels: 64
+          out_channels: 56
           exp_conv:
             kernel_size: 1
             stride: 1
@@ -99,9 +115,9 @@ model:
             stride: 1
         
         - class_name: src.models.cp_mobile.CPMobileBlock
-          in_channels: 72
-          exp_channels: 216
-          out_channels: 72
+          in_channels: 56
+          exp_channels: 120
+          out_channels: 56
           exp_conv:
             kernel_size: 1
             stride: 1
@@ -116,9 +132,9 @@ model:
             type: "id"
         # ------------------------------------------------------
         - class_name: src.models.cp_mobile.CPMobileBlock
-          in_channels: 72
-          exp_channels: 216
-          out_channels: 168
+          in_channels: 56
+          exp_channels: 120
+          out_channels: 104
           exp_conv:
             kernel_size: 1
             stride: 1
@@ -133,24 +149,24 @@ model:
 
     head:
       class_name: src.models.conv_avg_pooling_classification_head.ConvAvgPoolClassificationHead
-      in_channels: 168
+      in_channels: 104
       n_classes: 10
 
   augs:
-    spec_aug:
-      p: 0.5
-      time_mask_ratio: 0.2
-      freq_mask_ratio: 0.2
+    mixstyle:
+      p: 0.4
+      alpha: 0.3
+      eps: 1e-6
 
   train_ds:
-    data_config_path: src/configs/data_configs/dcase_2024/task_1/dcase_2024_task_1_train_data_config_split100.yaml
+    data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
     dataloader:
       num_workers: 4
       batch_size: 256
       shuffle: true
   
   val_ds:
-    data_config_path: src/configs/data_configs/dcase_2024/task_1/dcase_2024_task_1_validation_data_config_split100.yaml
+    data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
     dataloader:
       num_workers: 4
       batch_size: 256
@@ -162,11 +178,9 @@ model:
     weight_decay: 0.001
 
   lr_scheduler:
-    class_name: src.schedulers.linear_inc_plateau_dec_scheduler.LinearIncPlateauDecScheduler
-    inc_steps: 3_500
-    plateau_steps: 20_000
-    dec_steps: 4_000
-    peak_value: 1e-3
+    class_name: transformers.get_cosine_schedule_with_warmup
+    num_warmup_steps: 8190
+    num_training_steps: 81900
 
 checkpoints_saving:
   save_last: true
@@ -176,7 +190,7 @@ checkpoints_saving:
   every_n_epochs: 1
 
 trainer:
-  max_epochs: 75
+  max_epochs: 150
   accelerator: auto
   devices: 1
   check_val_every_n_epoch: 1

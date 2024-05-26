@@ -14,15 +14,17 @@ parts:
   real:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/validation/validation
+        mel_specs_dir:  desed_v3/out/mel_specs/validation/validation
         embeddings_dir: null
-        meta:           desed_v3/out/metadata/validation/validation.tsv
+        meta:           desed_v3/out/metadata/validation/validation.features.tsv
 
     type: strong
 
   synthetic_2021:
     sub_parts:
       - audio_dir:      desed_v3/out/dcase_synth/audio/validation/synthetic21_validation/soundscapes
+        mel_specs_dir:  desed_v3/out/dcase_synth/mel_specs/validation/synthetic21_validation/soundscapes
         embeddings_dir: null
-        meta:           desed_v3/out/dcase_synth/metadata/validation/synthetic21_validation/soundscapes.tsv
+        meta:           desed_v3/out/dcase_synth/metadata/validation/synthetic21_validation/soundscapes.features.tsv
 
     type: strong

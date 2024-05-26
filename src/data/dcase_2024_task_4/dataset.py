@@ -29,6 +29,7 @@ class DCASE2024Task4Dataset(Dataset):
         for sub_part in cfg.sub_parts:
             meta_info_tsv_path = os.path.join(self.root, sub_part.meta)
             audio_root = os.path.join(self.root, sub_part.audio_dir)
+            mel_specs_root = os.path.join(self.root, sub_part.mel_specs_dir)
 
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
             df = df[df.apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)]
@@ -52,6 +53,7 @@ class DCASE2024Task4Dataset(Dataset):
                 "filenames": filenames,
                 "filename_to_rows": filename_to_rows,
                 "audio_root": audio_root,
+                "mel_specs_root": mel_specs_root,
                 "embeddings_root": embeddings_root
             })
 
@@ -85,8 +87,13 @@ class DCASE2024Task4Dataset(Dataset):
 
         any_row = self.sub_parts[sub_part_id]["filename_to_rows"][filename][0]
 
-        wav_full_path = os.path.join(self.sub_parts[sub_part_id]["audio_root"], filename)
-        mel_spec, duration = self.features_extractor.build_mel_spec(wav_full_path)  # [n_mels, T]
+        # wav_full_path = os.path.join(self.sub_parts[sub_part_id]["audio_root"], filename)
+        # mel_spec, duration = self.features_extractor.build_mel_spec(wav_full_path)  # [n_mels, T]
+        
+        mel_spec_full_path = os.path.join(self.sub_parts[sub_part_id]["mel_specs_root"], any_row["features_filename"])
+        mel_spec = torch.load(mel_spec_full_path)
+        mel_spec = self.features_extractor.apply_aug(mel_spec)
+
         mel_spec_len = mel_spec.shape[1]
 
         out_frames = int(np.ceil(mel_spec_len / self.out_n_frames_scale))
@@ -103,8 +110,8 @@ class DCASE2024Task4Dataset(Dataset):
                 label_id = self.label_name_to_id.get(row["event_label"], None)
                 if label_id is None:
                     continue
-                ql = int(np.clip(np.round(row["onset"] / duration * out_frames), 0, out_frames - 1))
-                qr = int(np.clip(np.round(row["offset"] / duration * out_frames), 0, out_frames - 1))
+                ql = int(np.clip(np.round(row["onset"] / row["duration"] * out_frames), 0, out_frames - 1))
+                qr = int(np.clip(np.round(row["offset"] / row["duration"] * out_frames), 0, out_frames - 1))
                 assert 0 <= ql <= qr < out_frames
                 label[label_id, ql: qr + 1] = 1
         elif self.type == "unlabel":

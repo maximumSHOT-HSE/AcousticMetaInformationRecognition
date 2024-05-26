@@ -61,6 +61,7 @@ class DCASE2024Task1Dataset(Dataset):
         mel_spec_path = os.path.join(self.parts[part_id]["mel_specs_root"], row["features_filename"])
         mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
         # mel_spec, duration = self.features_extractor.build_mel_spec(audio_path)  # [n_mels, T]
+        mel_spec = self.features_extractor.apply_aug(mel_spec)
 
         label = torch.tensor([self.label_name_to_id[row["scene_label"]]]) \
             .to(mel_spec.device).long()

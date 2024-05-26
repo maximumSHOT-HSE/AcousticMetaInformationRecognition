@@ -112,16 +112,6 @@ class MeanTeacher(pl.LightningModule):
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
         batch_size, n_labels, T_out = labels.shape
 
-        if self.cfg.get("mask_lens", False):
-            mask_lens = torch.arange(T_out).repeat(batch_size, 1).to(labels.device)  # [batch_size, T_out]
-            out_frames = out_frames.reshape(-1, 1)  # [batch_size, 1]
-            mask_lens = mask_lens < out_frames  # [batch_size, T_out]
-            mask_lens = mask_lens.unsqueeze(dim=1)  # [batch_size, 1, T_out]
-            mask_lens = mask_lens.repeat(1, n_labels, 1)  # [batch_size, n_labels, T_out]
-            mask_lens = mask_lens.bool()
-        else:
-            mask_lens = torch.ones_like(labels).bool().to(labels.device)  # [batch_size, n_labels, T_out]
-
         part_name_to_mask = {}
         current_part_index = 0
         for i, train_batch_part in enumerate(self.train_batch_parts):
@@ -144,8 +134,6 @@ class MeanTeacher(pl.LightningModule):
             if embeddings is not None:
                 embeddings[mixup_mask] = mixed_embeddings
 
-            mask_lens = torch.ones_like(labels).bool().to(labels.device)  # [batch_size, n_labels, T_out]
-
         strong_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
         weak_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
         for part_name, mask in part_name_to_mask.items():
@@ -162,8 +150,8 @@ class MeanTeacher(pl.LightningModule):
         # weak: [batch_size, n_labels]
    
         student_strong_loss = F.binary_cross_entropy(
-            input=student_pred_strong[strong_mask][mask_lens[strong_mask]],
-            target=labels_strong[mask_lens[strong_mask]]
+            input=student_pred_strong[strong_mask],
+            target=labels_strong
         )
         student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak)
 
@@ -172,14 +160,14 @@ class MeanTeacher(pl.LightningModule):
         with torch.no_grad():
             teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec, out_frames, embeddings)
             teacher_strong_loss = F.binary_cross_entropy(
-                input=teacher_pred_strong[strong_mask][mask_lens[strong_mask]],
-                target=labels_strong[mask_lens[strong_mask]]
+                input=teacher_pred_strong[strong_mask],
+                target=labels_strong
             )
             teacher_weak_loss = F.binary_cross_entropy(input=teacher_pred_weak[weak_mask], target=labels_weak)
             teacher_supervised_loss = teacher_strong_loss + teacher_weak_loss
 
         self_supervised_strong_loss = F.mse_loss(
-            input=student_pred_strong[mask_lens], target=teacher_pred_strong[mask_lens])
+            input=student_pred_strong, target=teacher_pred_strong)
         self_supervised_weak_loss = F.mse_loss(
             input=student_pred_weak, target=teacher_pred_weak)
         
