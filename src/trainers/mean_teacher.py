@@ -174,18 +174,13 @@ class MeanTeacher(pl.LightningModule):
 
     def on_validation_epoch_end(self):
         val_epoch_result = {}
-
-        start_time = time()
-
         if not self.trainer.sanity_checking:
-            val_epoch_result = self.teacher_net.collect_validation_metrics(
+            logs = self.teacher_net.collect_validation_metrics(
                 val_steps=self.val_steps,
                 dataset=self.val_dataloader().dataset
             )
-
-        end_time = time()
-        val_epoch_duration = end_time - start_time
-        val_epoch_result["val_epoch_duration"] = val_epoch_duration
+            for c, v in logs.items():
+                val_epoch_result[f"val/{c}"] = v
 
         self.log_dict(val_epoch_result)
         self.val_steps = []
