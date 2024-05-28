@@ -12,6 +12,8 @@ import sed_scores_eval
 import tempfile
 from src.data.augs import mixstyle
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
+from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
+from torchaudio.transforms import AmplitudeToDB
 
 
 class AcousticSceneClassificationSupervised(pl.LightningModule):
@@ -29,9 +31,11 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
     def build_dataloader(self, cfg):
         return DataLoader(
             DCASE2024Task1Dataset(
-                cfg=OmegaConf.load(cfg.data_config_path),
-                features_extractor=self.features_extractor
+                features_extractor=self.features_extractor,
+                dataset_id=0,
+                data_config_path=cfg.data_config_path
             ),
+            collate_fn=pad_to_max_len_collate_fn,
             **cfg.dataloader
         )
 
@@ -48,12 +52,11 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
         return opts
 
     def take_log(self, mels):
-        # mels: [batch_size, n_mels, T]
-        return (mels + 1e-5).log()
+        return (mels + 1e-5).log() / 10
 
     def training_step(self, batch, batch_indx):
-        mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
-        labels = batch["label"].reshape(-1)           # [batch_size]
+        mel_spec = torch.stack(batch["mel_spec"])                  # [batch_size, n_mels, T_in]
+        labels = torch.stack(batch["label"]).reshape(-1)           # [batch_size]
 
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
 
@@ -63,6 +66,9 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
                 alpha=self.cfg.augs.mixstyle.alpha,
                 eps=self.cfg.augs.mixstyle.eps
             )
+
+        log_mel_spec = torch.transpose(log_mel_spec, 1, 2)  # [batch_size, T, n_mels]
+        log_mel_spec = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, T, n_mels]
 
         pred_logits = self.net(log_mel_spec)  # [batch_size, n_labels]
         
@@ -77,16 +83,19 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
         self.lr_scheduler.step()
 
     def validation_step(self, batch, batch_indx):
-        mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
-        labels = batch["label"].reshape(-1)           # [batch_size]
+        mel_spec = torch.stack(batch["mel_spec"])                  # [batch_size, n_mels, T_in]
+        labels = torch.stack(batch["label"]).reshape(-1)           # [batch_size]
+        
         log_mel_spec = self.take_log(mel_spec)        # [batch_size, n_mels, T_in]
+        log_mel_spec = torch.transpose(log_mel_spec, 1, 2)  # [batch_size, T, n_mels]
+        log_mel_spec = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, T, n_mels]
 
         with torch.no_grad():
             pred_logits = self.net(log_mel_spec)  # [batch_size, n_labels]
         
         samples_loss = F.cross_entropy(pred_logits, labels, reduction="none")
         _, preds = torch.max(pred_logits, dim=1)  # [batch_size]
-            
+
         results = {
             "labels": labels.detach().cpu().reshape(-1),
             "preds": preds.detach().cpu().reshape(-1),
@@ -118,16 +127,11 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
             logs[f"val/{l}.recall_score"] = recall_score(y_true=y_true, y_pred=y_pred)
 
         self.log_dict(logs)
+
         self.val_steps = []
 
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
-        mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
-        log_mel_spec = self.take_log(mel_spec)        # [batch_size, n_mels, T_in]
-        with torch.no_grad():
-            self.net.half()
-            log_mel_spec = log_mel_spec.half()
-            pred_logits = self.net(log_mel_spec)  # [batch_size, n_labels]
-            return pred_logits.detach().cpu()
+        pass
 
     def train_dataloader(self):
         return self.train_dl

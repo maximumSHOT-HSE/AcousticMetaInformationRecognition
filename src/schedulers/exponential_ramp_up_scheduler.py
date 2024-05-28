@@ -11,7 +11,8 @@ class ExponentialRampUpScheduler:
         start_annealing=10_000,
         max_steps=40_000,
         exp_factor=0.999,
-        max_value=2
+        max_value=2,
+        min_value=0
     ):
         super().__init__()
         self.optimizer = optimizer
@@ -21,6 +22,7 @@ class ExponentialRampUpScheduler:
         self.current_step = 0
         self.exp_factor = exp_factor
         self.max_value = max_value
+        self.min_value = min_value
 
     def get_step_num(self):
         return self.current_step
@@ -40,8 +42,8 @@ class ExponentialRampUpScheduler:
         if self.current_step >= self.start_annealing:
             one_steps = self.current_step - self.start_annealing
             zero_steps = self.max_steps - self.start_annealing
-            return max(1e-9, np.cos(one_steps * np.pi / (2 * zero_steps)) * self.max_value)
-        else:    
+            return max(self.min_value, np.cos(one_steps * np.pi / (2 * zero_steps)) * self.max_value)
+        else:
             x = np.clip(self.current_step, 0, self.ramp_up_steps) / self.ramp_up_steps
             y = self.exp_factor * ((1 - x) ** 2)
             return np.exp(y) * self.max_value

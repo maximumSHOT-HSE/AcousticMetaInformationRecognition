@@ -6,12 +6,18 @@ import numpy as np
 def mixup(data, coef):
     batch_size = data[0].shape[0]
 
+    if batch_size == 0:
+        return data
+
     perm = torch.randperm(batch_size)
-    lambda_coef = Beta(torch.full((batch_size, 1, 1), coef), torch.full((batch_size, 1, 1), coef)).sample().to(data[0].device)
+    lambda_coef = Beta(torch.full((batch_size,), coef), torch.full((batch_size,), coef)).sample().to(data[0].device)
 
     for i in range(len(data)):
         if data[i] is not None:
-            data[i] = lambda_coef * data[i] + (1 - lambda_coef) * data[i][perm]
+            tmp_coef = lambda_coef
+            while len(tmp_coef.shape) < len(data[i].shape):
+                tmp_coef = tmp_coef.unsqueeze(dim=-1)
+            data[i] = tmp_coef * data[i] + (1 - tmp_coef) * data[i][perm]
 
     return data
 

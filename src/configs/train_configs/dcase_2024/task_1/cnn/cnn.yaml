@@ -35,9 +35,15 @@ model:
     use_embeddings: false
     use_log_mel_spec_derivative_over_time: false
 
-    channels: [1, 16, 32, 54, 54, 54, 54, 54]
+    channels: [1, 16, 30, 30, 30, 30, 30, 64]
     kernel_size: [3, 3, 3, 3, 3, 3, 3]
     avg_kernel_size: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+
+  augs:
+    mixstyle:
+      p: 0.4
+      alpha: 0.3
+      eps: 1e-6
 
   train_ds:
     data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
@@ -59,11 +65,9 @@ model:
     weight_decay: 0.001
 
   lr_scheduler:
-    class_name: src.schedulers.linear_inc_plateau_dec_scheduler.LinearIncPlateauDecScheduler
-    inc_steps: 3_500
-    plateau_steps: 20_000
-    dec_steps: 4_000
-    peak_value: 1e-3
+    class_name: transformers.get_cosine_schedule_with_warmup
+    num_warmup_steps: 41000
+    num_training_steps: 410000
 
 checkpoints_saving:
   save_last: true
@@ -73,7 +77,7 @@ checkpoints_saving:
   every_n_epochs: 1
 
 trainer:
-  max_epochs: 75
+  max_epochs: 750
   accelerator: auto
   devices: 1
   check_val_every_n_epoch: 1

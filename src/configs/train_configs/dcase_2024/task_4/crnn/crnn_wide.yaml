@@ -1,0 +1,119 @@
+model:
+  class_name: src.trainers.mean_teacher.MeanTeacher
+
+  ema_factor: 0.999
+  out_n_frames_scale: &out_n_frames_scale 4.005
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15      
+
+  net:
+    class_name: src.models.crnn.CRNN
+
+    channels: [1, 64, 128, 256, 512, 512, 512, 512]
+    kernel_size: [3, 3, 3, 3, 3, 3, 3, 3]
+    avg_kernel_size: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 1]]
+
+    median_filter_size: 7
+
+  augs:
+    mixup:
+      p: 0.5
+      coef: 0.2
+      parts: [
+        [real_strong, synthetic_strong],
+        [weak]
+      ]
+
+  train_ds:
+    dataset:
+      class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+      data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/train.yaml
+      out_n_frames_scale: *out_n_frames_scale
+      batch_parts:
+        - name: real_strong
+          batch_ratio: 0.125
+        - name: synthetic_strong
+          batch_ratio: 0.125
+        - name: unlabel_in_domain
+          batch_ratio: 0.5
+        - name: weak
+          batch_ratio: 0.25
+
+    use_custom_sampler: true
+
+    dataloader:
+      num_workers: 4
+      batch_size: 24
+
+  val_ds:
+    dataset:
+      class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+      data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/validation.yaml
+      out_n_frames_scale: *out_n_frames_scale
+      batch_parts:
+        - name: real
+        - name: synthetic_2021
+    
+    use_custom_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 48
+      shuffle: False
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: &ramp_up_steps 6500
+    start_annealing: &start_annealing 10000
+    max_steps: &max_steps 40000
+    exp_factor: &exp_factor -5
+    max_value: 1e-3
+    min_value: 5e-4
+
+  self_sup_weight_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: *ramp_up_steps
+    start_annealing: *start_annealing
+    max_steps: *max_steps
+    exp_factor: *exp_factor
+    max_value: 2
+    min_value: 1
+
+  postprocessing:
+    median_filter_size: 7
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val_teacher_psds1_median_filter_size/real"
+  mode: max
+  every_n_epochs: &every_n_epochs 10
+
+trainer:
+  max_epochs: 300
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 2
+  gradient_clip_val: 4
+
+logger:
+  exp_name: "CRNN_WIDE"

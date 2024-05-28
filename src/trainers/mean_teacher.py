@@ -4,7 +4,7 @@ from omegaconf import OmegaConf
 import os
 from torch.utils.data import ConcatDataset, DataLoader, RandomSampler
 from src.data.dcase_2024_task_4.dataset import DCASE2024Task4Dataset
-from src.data.dcase_2024_task_4.concat_batch_sampler import ConcatDatasetBatchSampler
+from src.data.concat_batch_sampler import ConcatDatasetBatchSampler
 from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
 from torch.optim import AdamW
 import numpy as np
@@ -32,50 +32,19 @@ class MeanTeacher(pl.LightningModule):
         self.features_extractor = load_class_by_args(cfg.features_extractor)
         self.net = load_class_by_args(cfg.net)
         self.teacher_net = deepcopy(self.net)
-        self.train_dl = self.build_train_dataloader(cfg.train_ds) if "train_ds" in cfg else None
-        self.val_dl = self.build_val_dataloader(cfg.val_ds) if "val_ds" in cfg else None
+        self.train_dl = self.build_dataloader(cfg.train_ds) if "train_ds" in cfg else None
+        self.val_dl = self.build_dataloader(cfg.val_ds) if "val_ds" in cfg else None
         self.val_steps = []
         self.self_sup_weight_scheduler = load_class_by_args(cfg.self_sup_weight_scheduler)
 
-    def build_train_dataloader(self, cfg):
-        data_cfg = OmegaConf.load(cfg.data_config_path)
-        datasets_dict = {
-            part_name: DCASE2024Task4Dataset(
-                params,
-                data_cfg.label_name_to_id,
-                out_n_frames_scale=cfg.out_n_frames_scale,
-                features_extractor=self.features_extractor
-            )
-            for part_name, params in data_cfg.parts.items()
-        }
-        self.train_datasets_list = [datasets_dict[part.name] for part in cfg.batch_parts]
-        self.train_batch_sizes = [part.batch_size for part in cfg.batch_parts]
-        self.train_batch_parts = cfg.batch_parts
-        datasets_samplers = [RandomSampler(ds) for ds in self.train_datasets_list]
+    def build_dataloader(self, cfg):
+        dataset=load_class_by_args(cfg.dataset, add_args={
+            "features_extractor": self.features_extractor,
+            "dataset_id": 0
+        })
         return DataLoader(
-            ConcatDataset(self.train_datasets_list),
-            batch_sampler=ConcatDatasetBatchSampler(datasets_samplers, self.train_batch_sizes),
-            collate_fn=pad_to_max_len_collate_fn,
-            **cfg.dataloader
-        )
-
-    def build_val_dataloader(self, cfg):
-        data_cfg = OmegaConf.load(cfg.data_config_path)
-        self.val_datasets_list = []
-        self.val_datasets_part_names = []
-        for i, (part_name, params) in enumerate(data_cfg.parts.items()):
-            self.val_datasets_list.append(
-                DCASE2024Task4Dataset(
-                    params,
-                    data_cfg.label_name_to_id,
-                    out_n_frames_scale=cfg.out_n_frames_scale,
-                    features_extractor=self.features_extractor,
-                    id=i
-                )
-            )
-            self.val_datasets_part_names.append(part_name)
-        return DataLoader(
-            ConcatDataset(self.val_datasets_list),
+            dataset=dataset,
+            sampler=dataset.get_random_sampler() if cfg.use_custom_sampler else None,
             collate_fn=pad_to_max_len_collate_fn,
             **cfg.dataloader
         )
@@ -93,33 +62,23 @@ class MeanTeacher(pl.LightningModule):
         return opts
 
     def take_log(self, mels):
-        # mels: [batch_size, n_mels, T]
-        amp_to_db = AmplitudeToDB(stype="amplitude")
-        amp_to_db.amin = 1e-5
-        log_mel_spec = amp_to_db(mels).clamp(min=-50, max=80)  # [batch_size, n_mels, T]
-        min_log_mel = torch.amin(log_mel_spec, dim=[1, 2], keepdim=True)
-        max_log_mel = torch.amax(log_mel_spec, dim=[1, 2], keepdim=True)
-        log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
-        log_mel_spec = log_mel_spec * 2 - 1
-        return log_mel_spec
+        return (mels + 1e-5).log() / 10
 
     def training_step(self, batch, batch_indx):
-        mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
-        out_frames = batch["out_frames"]              # [batch_size]
-        labels = batch["label"]                       # [batch_size, n_labels, T_out]
-        embeddings = batch.get("embedding", None)     # [batch_size, emd_bim, T_emb]
+        mel_spec = torch.stack(batch["mel_spec"])                  # [batch_size, n_mels, T_in]
+        labels = torch.stack(batch["label"])                       # [batch_size, n_labels, T_out]
+        part_ids = torch.stack(batch["part_id"]).reshape(-1)       # [batch_size]
 
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
-        batch_size, n_labels, T_out = labels.shape
+        log_mel_spec = torch.transpose(log_mel_spec, 1, 2)  # [batch_size, T_in, n_mels]
+        log_mel_spec = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, T_in, n_mels]
+        
+        batch_size = labels.shape[0]
 
-        part_name_to_mask = {}
-        current_part_index = 0
-        for i, train_batch_part in enumerate(self.train_batch_parts):
-            mask = torch.zeros(batch_size).to(mel_spec.device).bool()
-            next_part_index = current_part_index + train_batch_part.batch_size
-            mask[current_part_index: next_part_index] = True
-            current_part_index = next_part_index
-            part_name_to_mask[train_batch_part.name] = mask
+        part_name_to_mask = {
+            train_batch_part.name: part_ids == part_id
+            for part_id, train_batch_part in enumerate(self.cfg.train_ds.dataset.batch_parts)
+        }
 
         if "mixup" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixup.p:
             for part_names in self.cfg.augs.mixup.parts:
@@ -127,12 +86,10 @@ class MeanTeacher(pl.LightningModule):
                 for part_name in part_names:
                     mixup_mask |= part_name_to_mask[part_name]
 
-            log_mel_spec[mixup_mask], labels[mixup_mask], mixed_embeddings = mixup(
-                [log_mel_spec[mixup_mask], labels[mixup_mask], embeddings[mixup_mask] if embeddings is not None else None],
-                coef=self.cfg.augs.mixup.coef
-            )
-            if embeddings is not None:
-                embeddings[mixup_mask] = mixed_embeddings
+                log_mel_spec[mixup_mask], labels[mixup_mask] = mixup(
+                    [log_mel_spec[mixup_mask], labels[mixup_mask]],
+                    coef=self.cfg.augs.mixup.coef
+                )
 
         strong_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
         weak_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
@@ -145,36 +102,25 @@ class MeanTeacher(pl.LightningModule):
         labels_weak = labels[weak_mask][:, :, 0]  # [batch_size, n_labels]
         labels_strong = labels[strong_mask]        # [batch_size, n_labels, T_out]
 
-        student_pred_strong, student_pred_weak = self.net(log_mel_spec, out_frames, embeddings)
+        student_pred_strong, student_pred_weak = self.net(log_mel_spec)
         # strong: [batch_size, n_labels, T]
         # weak: [batch_size, n_labels]
    
-        student_strong_loss = F.binary_cross_entropy(
-            input=student_pred_strong[strong_mask],
-            target=labels_strong
-        )
-        student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak)
-
+        student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[strong_mask], target=labels_strong) if labels_strong.shape[0] > 0 else torch.tensor(0.0)
+        student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak) if labels_weak.shape[0] > 0 else torch.tensor(0.0)
         student_supervised_loss = student_strong_loss + student_weak_loss
 
         with torch.no_grad():
-            teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec, out_frames, embeddings)
-            teacher_strong_loss = F.binary_cross_entropy(
-                input=teacher_pred_strong[strong_mask],
-                target=labels_strong
-            )
-            teacher_weak_loss = F.binary_cross_entropy(input=teacher_pred_weak[weak_mask], target=labels_weak)
+            teacher_pred_strong, teacher_pred_weak = self.teacher_net(log_mel_spec)
+            teacher_strong_loss = F.binary_cross_entropy(input=teacher_pred_strong[strong_mask], target=labels_strong) if labels_strong.shape[0] > 0 else torch.tensor(0.0)
+            teacher_weak_loss = F.binary_cross_entropy(input=teacher_pred_weak[weak_mask], target=labels_weak) if labels_weak.shape[0] > 0 else torch.tensor(0.0)
             teacher_supervised_loss = teacher_strong_loss + teacher_weak_loss
 
-        self_supervised_strong_loss = F.mse_loss(
-            input=student_pred_strong, target=teacher_pred_strong)
-        self_supervised_weak_loss = F.mse_loss(
-            input=student_pred_weak, target=teacher_pred_weak)
-        
+        self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
+        self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
         self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
         
         weight = self.self_sup_weight_scheduler._get_lr()
-
         tot_loss = student_supervised_loss + self_supervised_loss * weight
 
         self.log("train/self_sup_weight", weight)
@@ -209,26 +155,22 @@ class MeanTeacher(pl.LightningModule):
         )
 
     def validation_step(self, batch, batch_indx):
-        mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
-        out_frames = batch["out_frames"]              # [batch_size]
-        embeddings = batch.get("embedding", None)     # [batch_size, emd_bim, T_emb]
-        ids = batch.get("id")                         # [batch_size]
+        mel_spec = torch.stack(batch["mel_spec"])                  # [batch_size, n_mels, T_in]
+        labels = torch.stack(batch["label"])                       # [batch_size, n_labels, T_out]
 
-        log_mel_spec = self.take_log(mel_spec)
+        log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
+        log_mel_spec = torch.transpose(log_mel_spec, 1, 2)  # [batch_size, T_in, n_mels]
+        log_mel_spec = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, T_in, n_mels]
         
         with torch.no_grad():
-            student_pred_strong, _ = self.net(log_mel_spec, out_frames, embeddings)  # [batch_size, n_labels, T] 
-            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, out_frames, embeddings)  # [batch_size, n_labels, T]
+            model_output = self.teacher_net(log_mel_spec)  # [batch_size, n_labels, T]
+            model_results = self.teacher_net.validate(
+                model_output=model_output,
+                label=labels,
+                batch=batch
+            )
 
-            val_step_result = {
-                "ids": ids,
-                "student_pred_strong": student_pred_strong,
-                "teacher_pred_strong": teacher_pred_strong,
-                "ensemble_pred_strong": student_pred_strong * 0.2 + teacher_pred_strong * 0.8,
-                "out_frames": out_frames
-            }
-
-            self.val_steps.append(val_step_result)
+            self.val_steps.append(model_results)
 
     def on_validation_epoch_end(self):
         val_epoch_result = {}
@@ -236,112 +178,20 @@ class MeanTeacher(pl.LightningModule):
         start_time = time()
 
         if not self.trainer.sanity_checking:
-            for predictor in ["teacher"]:  # ["student", "teacher", "ensemble"]:
-                for part_id, part_name in enumerate(self.val_datasets_part_names):
-                    assert len(self.val_datasets_list[part_id].sub_parts) == 1
-                    ground_truth_tsv_path = self.val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
-                    median_filter_size = self.cfg.postprocessing.median_filter_size
-                    with tempfile.TemporaryDirectory() as tmpdirname:
-                        durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
-                        self.val_datasets_list[part_id] \
-                            .sub_parts[0]["df"][["filename", "duration"]] \
-                            .drop_duplicates(subset=["filename"]) \
-                            .reset_index(drop=True) \
-                            .to_csv(durations_tsv_path, sep="\t", index=False)
-
-                        scores_dir = os.path.join(tmpdirname, "scores")
-                        os.makedirs(scores_dir, exist_ok=True)
-
-                        arrs = []
-                        for val_step in self.val_steps:
-                            for sample_strong_pred, T, sample_id in zip(
-                                val_step[f"{predictor}_pred_strong"],
-                                val_step["out_frames"],
-                                val_step["ids"]
-                            ):
-                                if sample_id != part_id:
-                                    continue
-                                arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
-                                arrs.append(arr)
-
-                        labels = self.val_datasets_list[part_id].labels
-
-                        for i, arr in enumerate(arrs):
-                            meta_info = self.val_datasets_list[part_id].get_meta_info(i)[0]  # any row
-                            T = arr.shape[0]
-                            sed_scores_eval.io.write_sed_scores(
-                                arr,
-                                os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
-                                timestamps=np.arange(T + 1) * meta_info["duration"] / T,
-                                event_classes=labels
-                            )
-
-                        psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
-                            scores=scores_dir,
-                            ground_truth=ground_truth_tsv_path,
-                            audio_durations=durations_tsv_path,
-                            dtc_threshold=0.7,
-                            gtc_threshold=0.7,
-                            alpha_st=1,
-                            alpha_ct=0,
-                            max_efpr=100,
-                        )
-                        print(f"PSDS1 = {psds1}")
-                        val_epoch_result[f"val_{predictor}_psds1_median_filter_size/{part_name}"] = psds1
-
-                        # psds2, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
-                        #     scores=scores_dir,
-                        #     ground_truth=ground_truth_tsv_path,
-                        #     audio_durations=durations_tsv_path,
-                        #     dtc_threshold=0.7,
-                        #     gtc_threshold=0.7,
-                        #     alpha_st=1,
-                        #     alpha_ct=0,
-                        #     max_efpr=100,
-                        # )
-                        # print(f"PSDS2 = {psds2}")
-                        # val_epoch_result[f"val_{predictor}_psds2_median_filter_size/{part_name}"] = psds2
-
-                        collar_based_metrics = collar_based.reference.metrics(
-                            scores=scores_dir,
-                            ground_truth=ground_truth_tsv_path,
-                            threshold=0.5,
-                            collar=0.2,
-                            offset_collar_rate=0.2,
-                        )
-                        class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
-                        avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
-        
-                        print("LOG", predictor, part_name, median_filter_size, flush=True)
-
-                        for metric_name, avg_metric_value in avg_metrics.items():
-                            if metric_name in avg_metric_value:
-                                val_epoch_result[f"val_{predictor}_{metric_name}/{part_name}"] = avg_metric_value[metric_name]
-
-                        for label, label_metrics in class_wise_metrics.items():
-                            for metric_name, metric_value in label_metrics.items():
-                                if metric_name in metric_value:
-                                    val_epoch_result[f"val_{predictor}_{metric_name}_{label}/{part_name}"] = metric_value[metric_name]
+            val_epoch_result = self.teacher_net.collect_validation_metrics(
+                val_steps=self.val_steps,
+                dataset=self.val_dataloader().dataset
+            )
 
         end_time = time()
         val_epoch_duration = end_time - start_time
         val_epoch_result["val_epoch_duration"] = val_epoch_duration
-        
-        print("val_epoch_duration:", val_epoch_duration)
-        print("DEBUG", val_epoch_result)
 
         self.log_dict(val_epoch_result)
         self.val_steps = []
 
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
-        mel_spec = batch["mel_spec"]                  # [batch_size, n_mels, T_in]
-        out_frames = batch["out_frames"]              # [batch_size]
-        embeddings = batch.get("embedding", None)     # [batch_size, emd_bim, T_emb]
-        
-        log_mel_spec = self.take_log(mel_spec)  
-        with torch.no_grad():
-            teacher_pred_strong, _ = self.teacher_net(log_mel_spec, out_frames, embeddings)  # [batch_size, n_label, T]
-        return teacher_pred_strong, out_frames
+        pass
 
     def train_dataloader(self):
         return self.train_dl

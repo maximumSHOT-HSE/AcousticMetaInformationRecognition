@@ -243,27 +243,14 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         
         self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
 
-    def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor, embeddings: torch.tensor = None) -> torch.tensor:
+    def forward(self, x: torch.tensor, lens: torch.tensor = None, embeddings: torch.tensor = None) -> torch.tensor:
         """
-        log_mel_spec: tensor of shape [batch_size, n_mels, T]
+        log_mel_spec: tensor of shape [batch_size, C, T, F]
         lens: tensor of shape [batch_size] contains number of frames for each of the 
               given mel-spectrogram 
         embedding: [batch_size, F, T]
         """
-        
-        if self.use_log_mel_spec_derivative_over_time:
-            log_mel_spec_dt = log_mel_spec[:, :, 1:] - log_mel_spec[:, :, :-1]  # [batch_size, n_mels, T - 1]
-            log_mel_spec_dt = torch.cat(
-                (
-                    log_mel_spec_dt,
-                    log_mel_spec_dt[:, :, :1]
-                ),
-                dim=2
-            )  # [batch_size, n_mels, T]
-            log_mel_spec = torch.cat((log_mel_spec, log_mel_spec_dt), dim=1)  # [batch_size, n_mels * 2, T]
 
-        x = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
-        x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
         x = self.stem(x)  # [batch_size, C, T, F]
 
         x = self.fdy_lka_blocks(x)
@@ -298,22 +285,6 @@ class FDY_LKA_CRNN_SED_Model(nn.Module):
         weak_pred = torch.clamp(weak_pred, min=0, max=1)
 
         return strong_pred, weak_pred
-    
-    def describe_size(self, name: str = "fdy_lka_crnn", tab: str = "", total_params: int = None):
-        n_params = calculate_number_of_parameters(self)
-        if total_params is None:
-            total_params = n_params
-        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
-        print(f"{tab}  {name}.stem params : {calculate_number_of_parameters(self.stem)} | "
-              f"{round(100 * calculate_number_of_parameters(self.stem) / total_params, 2)}%")
-        for i, b in enumerate(self.fdy_lka_blocks):
-            b.describe_size(name + ".block[{i}]", tab + "  ", total_params)
-        print(f"{tab}  {name}.rnn params : {calculate_number_of_parameters(self.rnn)} | "
-              f"{round(100 * calculate_number_of_parameters(self.rnn) / total_params, 2)}%")
-        print(f"{tab}  {name}.fc params : {calculate_number_of_parameters(self.fc)} | "
-              f"{round(100 * calculate_number_of_parameters(self.fc) / total_params, 2)}%")
-        print(f"{tab}  {name}.attn_fc params : {calculate_number_of_parameters(self.attn_fc)} | "
-              f"{round(100 * calculate_number_of_parameters(self.attn_fc) / total_params, 2)}%")
 
 
 if __name__ == "__main__":

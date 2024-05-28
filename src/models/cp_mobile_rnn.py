@@ -22,8 +22,7 @@ class CPMobileRNN(nn.Module):
         self.validation_steps = []
 
     def forward(self, log_mel_spec, lens=None, embeddings=None):
-        # log_mel_spec: [batch_size, n_mels, T_in]
-        log_mel_spec = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T_in]
+        # log_mel_spec: [batch_size, C, T, F]
         # print(log_mel_spec.shape)
         x = self.subsampling(log_mel_spec)
         x = self.encoder(x)  # [batch_size, C, F, T]

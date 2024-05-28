@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from typing import List, Tuple
 from src.utils import calculate_number_of_parameters
+from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
 
 
 class GLU(nn.Module):
@@ -87,7 +88,7 @@ class CNN(nn.Module):
 
         self.cnn = cnn
 
-    def forward(self, x):
+    def forward(self, x, *args, **kwargs):
         """
         Forward step of the CNN module
 
@@ -100,15 +101,6 @@ class CNN(nn.Module):
         # conv features
         x = self.cnn(x)
         return x
-    
-    def describe_size(self, name: str = "cnn", tab: str = "", total_params: int = None):
-        n_params = calculate_number_of_parameters(self)
-        if total_params is None:
-            total_params = n_params
-        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
-        for i, b in enumerate(self.cnn):
-            print(f"{tab}  {name}.block[{i}] params : {calculate_number_of_parameters(b)} | "
-                  f"{round(100 * calculate_number_of_parameters(b) / total_params, 2)}%")
 
 
 class CNNClassifier(nn.Module):
@@ -138,52 +130,19 @@ class CNNClassifier(nn.Module):
             normalization="batch"
         )
 
-        if self.use_log_mel_spec_derivative_over_time:
-            self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
-        
-        if self.use_embeddings:
-            self.proj = nn.Linear(768 + channels[-1], channels[-1])
-
         self.attn_fc = nn.Sequential(nn.Linear(channels[-1], channels[-1]), nn.Softmax(dim=1))  # 1 is the time axis
         self.fc = nn.Linear(channels[-1], n_labels)
 
-    def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor = None, embeddings: torch.tensor = None) -> torch.tensor:
+    def forward(self, x: torch.tensor) -> torch.tensor:
         """
-        log_mel_spec: tensor of shape [batch_size, n_mels, T]
-        lens: tensor of shape [batch_size] contains number of frames for each of the 
-              given mel-spectrogram 
-        embedding: [batch_size, F, T]
+        x: tensor of shape [batch_size, C, T, F]
         """
-        
-        if self.use_log_mel_spec_derivative_over_time:
-            log_mel_spec_dt = log_mel_spec[:, :, 1:] - log_mel_spec[:, :, :-1]  # [batch_size, n_mels, T - 1]
-            log_mel_spec_dt = torch.cat(
-                (
-                    log_mel_spec_dt,
-                    log_mel_spec_dt[:, :, :1]
-                ),
-                dim=2
-            )  # [batch_size, n_mels, T]
-            log_mel_spec = torch.cat((log_mel_spec, log_mel_spec_dt), dim=1)  # [batch_size, n_mels * 2, T]
+        print(x.shape)
+        x = self.cnn(x)  # [batch_size, C, T, F]
+        print(x.shape)
 
-        x = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
-        x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
-
-        x = self.cnn(x)
-
-        if self.use_log_mel_spec_derivative_over_time:
-            x = self.pool_after_blocks(x)
-
-        x = x.squeeze(dim=-1)  # [batch_size, C, T]
+        x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
-
-        if self.use_embeddings:
-            embeddings = F.interpolate(embeddings, size=x.shape[1], mode="nearest")  # [batch_size, F, T]
-            embeddings = torch.transpose(embeddings, 1, 2)  # [batch_size, T, F]
-            x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F + emb_dim]
-            x = self.proj(x)  # [batch_size, T, emb_dim]
-
-        x = F.dropout(x, p=0.5)  # [batch_size, T, F]
 
         strong_pred = x  # [batch_size, T, F]
         strong_pred = torch.permute(strong_pred, (0, 2, 1))  # [batch_size, F, T]
@@ -196,14 +155,43 @@ class CNNClassifier(nn.Module):
         weak_pred_logits = self.fc(weak_pred_logits)  # [batch_size, n_labels]
 
         return weak_pred_logits  # [batch_size, n_labels]
-    
-    def describe_size(self, name: str = "crnn", tab: str = "", total_params: int = None):
-        n_params = calculate_number_of_parameters(self)
-        if total_params is None:
-            total_params = n_params
-        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
-        self.cnn.describe_size(name + ".cnn", tab + "  ", total_params)
-        print(f"{tab}  {name}.fc params : {calculate_number_of_parameters(self.fc)} | "
-              f"{round(100 * calculate_number_of_parameters(self.fc) / total_params, 2)}%")
-        print(f"{tab}  {name}.attn_fc params : {calculate_number_of_parameters(self.attn_fc)} | "
-              f"{round(100 * calculate_number_of_parameters(self.attn_fc) / total_params, 2)}%")
+
+    def calculate_loss(self, model_output, label):
+        # label: [batch_size, n_labels]
+        weak_pred_logits = model_output  # [batch_size, n_labels]
+        return F.cross_entropy(weak_pred_logits, label)
+
+    def validate(self, model_output, label, *args, **kwargs):
+        # label: [batch_size, n_labels]
+        weak_pred_logits = model_output  # [batch_size, n_labels]
+        samples_loss = F.cross_entropy(weak_pred_logits, label, reduction="none")
+        _, preds = torch.max(weak_pred_logits, dim=1)  # [batch_size]
+        return {
+            "labels": label.detach().cpu().reshape(-1),
+            "preds": preds.detach().cpu().reshape(-1),
+            "losses": samples_loss.detach().cpu().reshape(-1)
+        }
+
+    def collect_validation_metrics(self, val_steps, *args, **kwargs):
+        labels = torch.cat([x["labels"] for x in val_steps])
+        preds = torch.cat([x["preds"] for x in val_steps])
+        losses = torch.cat([x["losses"] for x in val_steps])
+        
+        logs = {
+            "tot_loss": losses.mean().item(),
+            "tot_accuracy_score": accuracy_score(y_true=labels, y_pred=preds),
+            "tot_f1_score": f1_score(y_true=labels, y_pred=preds, average="macro"),
+            "tot_precision_score": precision_score(y_true=labels, y_pred=preds, average="macro"),
+            "tot_recall_score": recall_score(y_true=labels, y_pred=preds, average="macro")
+        }
+
+        for i in range(self.n_labels):
+            y_true = (labels == i).long()
+            y_pred = (preds == i).long()
+
+            logs[f"l_{i}.accuracy_score"] = accuracy_score(y_true=y_true, y_pred=y_pred)
+            logs[f"l_{i}.f1_score"] = f1_score(y_true=y_true, y_pred=y_pred)
+            logs[f"l_{i}.precision_score"] = precision_score(y_true=y_true, y_pred=y_pred)
+            logs[f"l_{i}.recall_score"] = recall_score(y_true=y_true, y_pred=y_pred)
+        
+        return logs

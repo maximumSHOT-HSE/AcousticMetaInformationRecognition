@@ -12,17 +12,31 @@ def pad_to_max_len_collate_fn(samples: List[Dict[str, Tuple[Any, int]]]):
     """
     samples: list of dicts {key -> pair(value, flag=need to pad or not)}
     """
-    collated_batch = {}
-    for k in samples[0].keys():
-        need_to_pad = samples[0][k][1]
-        
-        samples_k = [s[k][0] if k in s else None for s in samples]
-        if any(x is None for x in samples_k):
-            collated_values = [None for _ in samples_k]
-        else:
-            if need_to_pad:
-                collated_values = collate_tensor_with_pad_to_max_len(samples_k)
+    columns = set()
+    for s in samples:
+        columns |= set(s.keys())
+    collated_batch = {k: [None] * len(samples) for k in columns}
+    dataset_ids_list = [s["dataset_id"][0] for s in samples]
+    dataset_ids = set(dataset_ids_list)
+
+    for ds_id in dataset_ids:
+        indices = [i for i, x in enumerate(dataset_ids_list) if x == ds_id]
+
+        for k in columns:
+            if k not in samples[indices[0]]:
+                continue
+
+            need_to_pad = samples[indices[0]][k][1]
+
+            samples_k = [samples[i][k][0] if k in samples[i] else None for i in indices]
+            if any(x is None for x in samples_k):
+                collated_values = samples_k
             else:
-                collated_values = torch.tensor(samples_k)
-        collated_batch[k] = collated_values
+                if need_to_pad:
+                    collated_values = collate_tensor_with_pad_to_max_len(samples_k)
+                else:
+                    collated_values = torch.tensor(samples_k)
+                    
+            for j, i in enumerate(indices):
+                collated_batch[k][i] = collated_values[j]
     return collated_batch 

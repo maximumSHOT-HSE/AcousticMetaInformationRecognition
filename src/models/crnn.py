@@ -3,128 +3,25 @@ import torch.nn as nn
 import torch.nn.functional as F
 from typing import List, Tuple
 from src.utils import calculate_number_of_parameters
-
-
-class GLU(nn.Module):
-    def __init__(self, input_num):
-        super(GLU, self).__init__()
-        self.sigmoid = nn.Sigmoid()
-        self.linear = nn.Linear(input_num, input_num)
-
-    def forward(self, x):
-        lin = self.linear(x.permute(0, 2, 3, 1))
-        lin = lin.permute(0, 3, 1, 2)
-        sig = self.sigmoid(x)
-        res = lin * sig
-        return res
-
-
-class ContextGating(nn.Module):
-    def __init__(self, input_num):
-        super(ContextGating, self).__init__()
-        self.sigmoid = nn.Sigmoid()
-        self.linear = nn.Linear(input_num, input_num)
-
-    def forward(self, x):
-        lin = self.linear(x.permute(0, 2, 3, 1))
-        lin = lin.permute(0, 3, 1, 2)
-        sig = self.sigmoid(lin)
-        res = x * sig
-        return res
-
-
-class CNN(nn.Module):
-    def __init__(
-        self,
-        n_in_channel,
-        activation="Relu",
-        conv_dropout=0,
-        kernel_size=[3, 3, 3],
-        nb_filters=[64, 64, 64],
-        pooling=[(1, 4), (1, 4), (1, 4)],
-        normalization="batch",
-    ):
-        super(CNN, self).__init__()
-
-        pooling = [(x[0], x[1]) for x in pooling]
-
-        self.nb_filters = nb_filters
-        cnn = nn.Sequential()
-
-        def conv(i, normalization="batch", dropout=None, activ="relu"):
-            nIn = n_in_channel if i == 0 else nb_filters[i - 1]
-            nOut = nb_filters[i]
-            cnn.add_module(
-                "conv{0}".format(i),
-                nn.Conv2d(nIn, nOut, kernel_size[i], 1, 1),
-            )
-            if normalization == "batch":
-                cnn.add_module(
-                    "batchnorm{0}".format(i),
-                    nn.BatchNorm2d(nOut, eps=0.001, momentum=0.99),
-                )
-            elif normalization == "layer":
-                cnn.add_module("layernorm{0}".format(i), nn.GroupNorm(1, nOut))
-
-            if activ.lower() == "leakyrelu":
-                cnn.add_module("relu{0}".format(i), nn.LeakyReLU(0.2))
-            elif activ.lower() == "relu":
-                cnn.add_module("relu{0}".format(i), nn.ReLU())
-            elif activ.lower() == "glu":
-                cnn.add_module("glu{0}".format(i), GLU(nOut))
-            elif activ.lower() == "cg":
-                cnn.add_module("cg{0}".format(i), ContextGating(nOut))
-
-            if dropout is not None:
-                cnn.add_module("dropout{0}".format(i), nn.Dropout(dropout))
-
-        # 128x862x64
-        for i in range(len(nb_filters)):
-            conv(i, normalization=normalization, dropout=conv_dropout, activ=activation)
-            cnn.add_module(
-                "pooling{0}".format(i), nn.AvgPool2d(pooling[i])
-            )  # bs x tframe x mels
-
-        self.cnn = cnn
-
-    def forward(self, x):
-        """
-        Forward step of the CNN module
-
-        Args:
-            x (Tensor): input batch of size (batch_size, n_channels, n_frames, n_freq)
-
-        Returns:
-            Tensor: batch embedded
-        """
-        # conv features
-        x = self.cnn(x)
-        return x
-    
-    def describe_size(self, name: str = "cnn", tab: str = "", total_params: int = None):
-        n_params = calculate_number_of_parameters(self)
-        if total_params is None:
-            total_params = n_params
-        print(f"{tab}{name} params : {n_params} | {round(100 * n_params / total_params, 2)}%")
-        for i, b in enumerate(self.cnn):
-            print(f"{tab}  {name}.block[{i}] params : {calculate_number_of_parameters(b)} | "
-                  f"{round(100 * calculate_number_of_parameters(b) / total_params, 2)}%")
+from src.models.cnn import CNN
+import tempfile
+import os
+from scipy.ndimage import median_filter
+import numpy as np
+import sed_scores_eval
+from sed_scores_eval import collar_based, intersection_based
 
 
 class CRNN(nn.Module):
 
     def __init__(
         self,
-        use_embeddings: bool = False,
-        use_log_mel_spec_derivative_over_time: bool = False,
         channels: List[int] = None,
         kernel_size: List[int] = None,
-        avg_kernel_size: List[List[int]] = None
+        avg_kernel_size: List[List[int]] = None,
+        median_filter_size: int = None
     ):
         super().__init__()
-        
-        self.use_embeddings = use_embeddings
-        self.use_log_mel_spec_derivative_over_time = use_log_mel_spec_derivative_over_time
 
         self.cnn = CNN(
             n_in_channel=channels[0],
@@ -136,55 +33,24 @@ class CRNN(nn.Module):
             normalization="batch"
         )
 
-        if self.use_log_mel_spec_derivative_over_time:
-            self.pool_after_blocks = nn.AvgPool2d(kernel_size=(1, 2))
-        
-        if self.use_embeddings:
-            self.proj = nn.Linear(768 + channels[-1], channels[-1])
-
         self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
         self.fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Sigmoid())
 
         self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
 
-    def forward(self, log_mel_spec: torch.tensor, lens: torch.tensor = None, embeddings: torch.tensor = None) -> torch.tensor:
+        self.median_filter_size = median_filter_size
+
+    def forward(self, x: torch.tensor) -> torch.tensor:
         """
-        log_mel_spec: tensor of shape [batch_size, n_mels, T]
-        lens: tensor of shape [batch_size] contains number of frames for each of the 
-              given mel-spectrogram 
-        embedding: [batch_size, F, T]
+        x: tensor of shape [batch_size, C, T, F]
         """
-        
-        if self.use_log_mel_spec_derivative_over_time:
-            log_mel_spec_dt = log_mel_spec[:, :, 1:] - log_mel_spec[:, :, :-1]  # [batch_size, n_mels, T - 1]
-            log_mel_spec_dt = torch.cat(
-                (
-                    log_mel_spec_dt,
-                    log_mel_spec_dt[:, :, :1]
-                ),
-                dim=2
-            )  # [batch_size, n_mels, T]
-            log_mel_spec = torch.cat((log_mel_spec, log_mel_spec_dt), dim=1)  # [batch_size, n_mels * 2, T]
+ 
+        x = self.cnn(x)  # [batch_size, C, T, F]
 
-        x = log_mel_spec.unsqueeze(dim=1)  # [batch_size, 1, n_mels, T]
-        x = torch.transpose(x, 2, 3)  # [batch_size, 1, T, n_mels]
-
-        x = self.cnn(x)
-
-        if self.use_log_mel_spec_derivative_over_time:
-            x = self.pool_after_blocks(x)
-
-        x = x.squeeze(dim=-1)  # [batch_size, C, T]
+        x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
-        if self.use_embeddings:
-            embeddings = F.interpolate(embeddings, size=x.shape[1], mode="nearest")  # [batch_size, F, T]
-            embeddings = torch.transpose(embeddings, 1, 2)  # [batch_size, T, F]
-            x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F + emb_dim]
-            x = self.proj(x)  # [batch_size, T, emb_dim]
-
         x = self.rnn(x)[0]
-        x = F.dropout(x, p=0.5)  # [batch_size, T, F]
 
         strong_pred = self.fc(x)  # [batch_size, T, n_labels]
         strong_pred = torch.permute(strong_pred, (0, 2, 1))  # [batch_size, n_labels, T]
@@ -194,21 +60,99 @@ class CRNN(nn.Module):
         attn = torch.permute(attn, (0, 2, 1))  # [batch_size, n_labels, T]
         weak_pred = (strong_pred * attn).sum(dim=2)  # [batch_size, n_labels]
 
-        strong_pred = torch.clamp(strong_pred, min=0, max=1)
-        weak_pred = torch.clamp(weak_pred, min=0, max=1)
+        strong_pred = torch.clamp(strong_pred, min=0, max=1)  # [batch_size, n_labels, T]
+        weak_pred = torch.clamp(weak_pred, min=0, max=1)  # [batch_size, n_labels]
 
         return strong_pred, weak_pred
+    
+    def calculate_loss(self, model_output, label):
+        # label: [batch_size, n_labels, T]
+        strong_pred, weak_pred = model_output  # [batch_size, n_labels, T]
+        strong_loss = F.binary_cross_entropy(
+            input=strong_pred,
+            target=label
+        )
+        return strong_loss
+    
+    def validate(self, model_output, label, batch):
+        # label: [batch_size, n_labels, T]
+        strong_pred, _ = model_output  # [batch_size, n_labels, T]
+        return {
+            "part_ids": batch["part_id"],
+            "pred_strong": strong_pred,
+            "out_frames": batch["out_frames"]
+        }
 
+    def collect_validation_metrics(self, val_steps, dataset):
+        val_datasets_list = dataset.get_parts_datasets_list()
+        val_datasets_part_names = dataset.get_parts_names()
+        logs = {}
+        for part_id, part_name in enumerate(val_datasets_part_names):
+            ground_truth_tsv_path = val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
+            median_filter_size = self.median_filter_size
+            with tempfile.TemporaryDirectory() as tmpdirname:
+                durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
+                val_datasets_list[part_id] \
+                    .sub_parts[0]["df"][["filename", "duration"]] \
+                    .drop_duplicates(subset=["filename"]) \
+                    .reset_index(drop=True) \
+                    .to_csv(durations_tsv_path, sep="\t", index=False)
 
-if __name__ == "__main__":
-    net = CRNN(
-        use_embeddings=False,
-        use_log_mel_spec_derivative_over_time=False,
-        channels=[1, 16, 32, 64, 128, 128, 128, 128],
-        kernel_size=[3, 3, 3, 3, 3, 3, 3],
-        avg_kernel_size=[[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
-    )
-    log_mel_specs = torch.randn((48, 128, 1001))
-    lens = torch.full((48,), 1001)
-    strong, weak = net(log_mel_specs, lens)
-    print(strong.shape, weak.shape)
+                scores_dir = os.path.join(tmpdirname, "scores")
+                os.makedirs(scores_dir, exist_ok=True)
+
+                arrs = []
+                for val_step in val_steps:
+                    for sample_strong_pred, T, sample_part_id in zip(
+                        val_step["pred_strong"],
+                        val_step["out_frames"],
+                        val_step["part_ids"]
+                    ):
+                        if sample_part_id != part_id:
+                            continue
+                        arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
+                        arrs.append(arr)
+
+                labels = val_datasets_list[part_id].labels
+
+                for i, arr in enumerate(arrs):
+                    meta_info = val_datasets_list[part_id].get_meta_info(i)[0]  # any row
+                    T = arr.shape[0]
+                    sed_scores_eval.io.write_sed_scores(
+                        arr,
+                        os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
+                        timestamps=np.arange(T + 1) * meta_info["duration"] / T,
+                        event_classes=labels
+                    )
+
+                psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
+                    scores=scores_dir,
+                    ground_truth=ground_truth_tsv_path,
+                    audio_durations=durations_tsv_path,
+                    dtc_threshold=0.7,
+                    gtc_threshold=0.7,
+                    alpha_st=1,
+                    alpha_ct=0,
+                    max_efpr=100,
+                )
+                logs[f"psds1_median_filter_size.{part_name}"] = psds1
+
+                collar_based_metrics = collar_based.reference.metrics(
+                    scores=scores_dir,
+                    ground_truth=ground_truth_tsv_path,
+                    threshold=0.5,
+                    collar=0.2,
+                    offset_collar_rate=0.2,
+                )
+                class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
+                avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
+
+                for metric_name, avg_metric_value in avg_metrics.items():
+                    if metric_name in avg_metric_value:
+                        logs[f"{metric_name}.{part_name}"] = avg_metric_value[metric_name]
+
+                for label, label_metrics in class_wise_metrics.items():
+                    for metric_name, metric_value in label_metrics.items():
+                        if metric_name in metric_value:
+                            logs[f"{metric_name}.{label}.{part_name}"] = metric_value[metric_name]
+        return logs

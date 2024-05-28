@@ -8,9 +8,11 @@ import numpy as np
 from collections import defaultdict
 from pandarallel import pandarallel
 pandarallel.initialize(progress_bar=True, nb_workers=8)
+from omegaconf import OmegaConf
+from torch.utils.data import WeightedRandomSampler
 
 
-class DCASE2024Task4Dataset(Dataset):
+class DCASE2024Task4PartDataset(Dataset):
     
     def __init__(
         self, 
@@ -18,22 +20,25 @@ class DCASE2024Task4Dataset(Dataset):
         label_name_to_id: Dict[str, int],
         out_n_frames_scale: int,
         features_extractor,
-        id: int = None
+        part_id: int = None
     ):
         super().__init__()
+
+        self.label_name_to_id = label_name_to_id
+        
         self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
 
         self.sub_parts = []
-        
+    
         for sub_part in cfg.sub_parts:
             meta_info_tsv_path = os.path.join(self.root, sub_part.meta)
             audio_root = os.path.join(self.root, sub_part.audio_dir)
             mel_specs_root = os.path.join(self.root, sub_part.mel_specs_dir)
 
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
-            df = df[df.apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)]
-            df["duration"] = df.filename.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x)))
+            df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)
+            df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
 
             filenames = list(sorted(filter(lambda f: os.path.exists(os.path.join(self.root, sub_part.audio_dir, f)), set(df["filename"]))))
             
@@ -65,7 +70,7 @@ class DCASE2024Task4Dataset(Dataset):
 
         self.out_n_frames_scale = out_n_frames_scale
         self.features_extractor = features_extractor
-        self.id = id
+        self.part_id = part_id
 
     def get_sub_part_id(self, idx):
         for i, sub_part in enumerate(self.sub_parts):
@@ -96,7 +101,7 @@ class DCASE2024Task4Dataset(Dataset):
 
         mel_spec_len = mel_spec.shape[1]
 
-        out_frames = int(np.ceil(mel_spec_len / self.out_n_frames_scale))
+        out_frames = int(np.round(mel_spec_len / self.out_n_frames_scale))
 
         if self.type == "weak":
             label = torch.zeros(self.n_labels, 1).to(mel_spec.device).long()  # [n_labels, 1]
@@ -125,13 +130,65 @@ class DCASE2024Task4Dataset(Dataset):
             "out_frames": (out_frames, 0)
         }
 
-        if self.sub_parts[sub_part_id]["embeddings_root"] is not None:
-            embedding_filename = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], any_row["emb_filename"])
-            embedding = torch.load(embedding_filename).to(mel_spec.device)  # [T, F]
-            embedding = torch.transpose(embedding, 0, 1)  # [F, T]
-            output["embedding"] = (embedding, 1)
-
-        if self.id is not None:
-            output["id"] = (self.id, 0)
+        output["part_id"] = (self.part_id, 0)
 
         return output
+
+
+class DCASE2024Task4Dataset(Dataset):
+    
+    def __init__(
+        self, 
+        features_extractor,
+        dataset_id,
+        data_config_path, 
+        out_n_frames_scale: int,
+        batch_parts
+    ):
+        super().__init__()
+        self.features_extractor = features_extractor
+        self.dataset_id = dataset_id
+        self.data_cfg = OmegaConf.load(data_config_path)
+        self.out_n_frames_scale = out_n_frames_scale
+        self.batch_parts = batch_parts
+
+        self.parts_datasets_list = [
+            DCASE2024Task4PartDataset(
+                cfg=self.data_cfg.parts[batch_part.name],
+                label_name_to_id=self.data_cfg.label_name_to_id,
+                out_n_frames_scale=self.out_n_frames_scale,
+                features_extractor=self.features_extractor,
+                part_id=i
+            )
+            for i, batch_part in enumerate(self.batch_parts)
+        ]
+
+    def get_parts_datasets_list(self):
+        return self.parts_datasets_list
+    
+    def get_parts_names(self):
+        return [batch_part.name for batch_part in self.batch_parts]
+
+    def get_random_sampler(self):
+        weights = []
+        for batch_part, ds in zip(self.batch_parts, self.parts_datasets_list):
+            weights += [batch_part.batch_ratio / len(ds)] * len(ds)
+        return WeightedRandomSampler(
+            weights=weights,
+            num_samples=len(self)
+        )
+    
+    def __len__(self):
+        return sum(len(ds) for ds in self.parts_datasets_list)        
+
+    def get_part_id(self, idx):
+        for i, ds in enumerate(self.parts_datasets_list):
+            if idx < len(ds):
+                return i, idx
+            idx -= len(ds)
+
+    def __getitem__(self, idx):
+        part_id, idx = self.get_part_id(idx)
+        item = self.parts_datasets_list[part_id][idx]
+        item["dataset_id"] = (self.dataset_id, 0)
+        return item

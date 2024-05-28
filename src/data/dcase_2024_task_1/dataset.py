@@ -8,29 +8,37 @@ import numpy as np
 from collections import defaultdict
 from pandarallel import pandarallel
 pandarallel.initialize(progress_bar=True, nb_workers=8)
+from omegaconf import OmegaConf
+from torch.utils.data import RandomSampler
+from tqdm import tqdm
+tqdm.pandas()
 
 
 class DCASE2024Task1Dataset(Dataset):
     
-    def __init__(self, cfg, features_extractor):
+    def __init__(self, features_extractor, id, data_config_path):
         super().__init__()
         self.root = os.environ["ASC_DATA_ROOT_DIR"]
+        cfg = OmegaConf.load(data_config_path)
         self.cfg = cfg
         self.features_extractor = features_extractor
+        self.id = id
         self.parts = []
         for part in cfg.parts:
+
+            print(f"part = {part}", flush=True)
+
             meta_info_tsv_path = os.path.join(self.root, part.meta)
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
             audio_root = os.path.join(self.root, part.audio_dir)
             mel_specs_root = os.path.join(self.root, part.mel_specs_dir)
             df = df[
-                df.apply(
+                df.parallel_apply(
                     lambda x: os.path.exists(os.path.join(audio_root, x["filename"])),
                     axis=1
                 )
             ].reset_index(drop=True)
-
-            df["duration"] = df.filename.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x)))
+            df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
 
             self.parts.append({
                 "meta_info_tsv_path": meta_info_tsv_path,
@@ -40,6 +48,9 @@ class DCASE2024Task1Dataset(Dataset):
             })
         self.label_name_to_id = {lbl: i for i, lbl in enumerate(self.cfg.label_ids)}
 
+    def get_random_sampler(self):
+        return RandomSampler(self)
+    
     def get_part_id(self, idx):
         for i, part in enumerate(self.parts):
             if idx < len(part["df"]):
@@ -57,7 +68,7 @@ class DCASE2024Task1Dataset(Dataset):
         part_id, idx = self.get_part_id(idx)
         
         row = self.parts[part_id]["df"].iloc[idx]
-        audio_path = os.path.join(self.parts[part_id]["audio_root"], row["filename"])
+        # audio_path = os.path.join(self.parts[part_id]["audio_root"], row["filename"])
         mel_spec_path = os.path.join(self.parts[part_id]["mel_specs_root"], row["features_filename"])
         mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
         # mel_spec, duration = self.features_extractor.build_mel_spec(audio_path)  # [n_mels, T]
@@ -67,8 +78,9 @@ class DCASE2024Task1Dataset(Dataset):
             .to(mel_spec.device).long()
 
         output = {
-            "mel_spec": mel_spec,          # [n_mels, T]
-            "label": label                 # [1]
+            "mel_spec": (mel_spec, 1),          # [n_mels, T]
+            "label": (label, 0),                # [1],
+            "dataset_id": (self.id, 0)
         }
 
         return output

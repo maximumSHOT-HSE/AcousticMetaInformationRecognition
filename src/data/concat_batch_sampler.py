@@ -18,7 +18,7 @@ class ConcatDatasetBatchSampler(Sampler):
                 s.set_epoch(epoch)
     
     def __len__(self):
-        return min([len(sampler) // batch_size for sampler, batch_size in zip(self.samplers, self.batch_sizes)])
+        return min([len(sampler) // batch_size for sampler, batch_size in zip(self.samplers, self.batch_sizes) if batch_size > 0])
 
     def __iter__(self):
         iterators = [iter(i) for i in self.samplers]
