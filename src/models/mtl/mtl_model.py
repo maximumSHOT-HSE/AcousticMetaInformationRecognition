@@ -7,7 +7,7 @@ from src.utils import load_class_by_args
 from omegaconf import OmegaConf
 
 
-class MTL_CRNN(nn.Module):
+class MTL_Model(nn.Module):
 
     def __init__(
         self,
@@ -21,17 +21,20 @@ class MTL_CRNN(nn.Module):
             for task_cfg in task_specific
         ])
 
-    def forward(self, x: torch.tensor, task_id=None) -> torch.tensor:
+    def forward(self, x: torch.tensor = None, task_id=None, *args, **kwargs) -> torch.tensor:
         """
         x: tensor of shape [batch_size, C, T, F]
         """
         x = self.common(x)
         if task_id is not None:
-            return self.task_specific[task_id](x)
+            return self.task_specific[task_id](x, *args, **kwargs)
         return [
-            task_model(x)
+            task_model(x, *args, **kwargs)
             for task_model in self.task_specific
         ]
+
+    def prepare_input_data(self, task_id, *args, **kwargs):
+        return self.task_specific[task_id].prepare_input_data(*args, **kwargs)
 
     def calculate_loss(self, task_id, *args, **kwargs):
         return self.task_specific[task_id].calculate_loss(*args, **kwargs)
@@ -41,3 +44,9 @@ class MTL_CRNN(nn.Module):
 
     def collect_validation_metrics(self, task_id, *args, **kwargs):
         return self.task_specific[task_id].collect_validation_metrics(*args, **kwargs)
+
+    def calculate_distillation_loss(self, task_id, *args, **kwargs):
+        return self.task_specific[task_id].calculate_distillation_loss(*args, **kwargs)
+
+    def get_task_ids_by_class_type(self, class_type):
+        return [i for i, model in enumerate(self.task_specific) if isinstance(model, class_type)]

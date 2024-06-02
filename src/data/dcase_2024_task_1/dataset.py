@@ -16,13 +16,13 @@ tqdm.pandas()
 
 class DCASE2024Task1Dataset(Dataset):
     
-    def __init__(self, features_extractor, id, data_config_path):
+    def __init__(self, features_extractor, dataset_id, data_config_path, is_validation_set):
         super().__init__()
         self.root = os.environ["ASC_DATA_ROOT_DIR"]
         cfg = OmegaConf.load(data_config_path)
         self.cfg = cfg
         self.features_extractor = features_extractor
-        self.id = id
+        self.dataset_id = dataset_id
         self.parts = []
         for part in cfg.parts:
 
@@ -47,6 +47,7 @@ class DCASE2024Task1Dataset(Dataset):
                 "mel_specs_root": mel_specs_root
             })
         self.label_name_to_id = {lbl: i for i, lbl in enumerate(self.cfg.label_ids)}
+        self.is_validation_set = is_validation_set
 
     def get_random_sampler(self):
         return RandomSampler(self)
@@ -72,7 +73,8 @@ class DCASE2024Task1Dataset(Dataset):
         mel_spec_path = os.path.join(self.parts[part_id]["mel_specs_root"], row["features_filename"])
         mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
         # mel_spec, duration = self.features_extractor.build_mel_spec(audio_path)  # [n_mels, T]
-        mel_spec = self.features_extractor.apply_aug(mel_spec)
+        if not self.is_validation_set:
+            mel_spec = self.features_extractor.apply_aug(mel_spec)
 
         label = torch.tensor([self.label_name_to_id[row["scene_label"]]]) \
             .to(mel_spec.device).long()
@@ -80,7 +82,7 @@ class DCASE2024Task1Dataset(Dataset):
         output = {
             "mel_spec": (mel_spec, 1),          # [n_mels, T]
             "label": (label, 0),                # [1],
-            "dataset_id": (self.id, 0)
+            "dataset_id": (self.dataset_id, 0)
         }
 
         return output

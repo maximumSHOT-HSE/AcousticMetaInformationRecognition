@@ -1,0 +1,206 @@
+import pytorch_lightning as pl
+from src.utils import load_class_by_args, load_class_by_config
+from omegaconf import OmegaConf
+import os
+from torch.utils.data import ConcatDataset, DataLoader, RandomSampler
+from src.data.dcase_2024_task_1.dataset import DCASE2024Task1Dataset
+import numpy as np
+import torch
+import torch.nn.functional as F
+from copy import deepcopy
+import sed_scores_eval
+import tempfile
+from src.data.augs import mixstyle
+from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
+from src.data.concat_batch_sampler import ConcatDatasetBatchSampler
+from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
+from collections import defaultdict
+
+
+class MTL(pl.LightningModule):
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.features_extractor = load_class_by_args(cfg.features_extractor)
+
+        self.net = load_class_by_args(cfg.net)
+        if "init_net" in cfg:
+            state_dict_path = os.path.join(cfg.exp_dir, cfg.init_net)
+            print(f"Load weights from: {state_dict_path}")
+            self.net.load_state_dict(torch.load(state_dict_path))
+
+        self.train_dl = self.build_dataloader(cfg.train_ds) if "train_ds" in cfg else None
+        self.val_dl = self.build_dataloader(cfg.val_ds) if "val_ds" in cfg else None
+
+        self.clear_buffers()
+        
+        self.teacher_net = deepcopy(self.net)
+        self.weight_scheduler = load_class_by_args(self.cfg.weight_scheduler)
+
+    def clear_buffers(self):
+        self.val_steps_buffers = defaultdict(list)
+
+    def build_dataloader(self, cfg):
+        task_datasets = [
+            load_class_by_args(dataset_cfg, add_args={
+                "features_extractor": self.features_extractor,
+                "dataset_id": i
+            })
+            for i, dataset_cfg in enumerate(cfg.datasets)
+        ]
+        if cfg.use_custom_batch_sampler:
+            datasets_samplers = [ds.get_random_sampler() for ds in task_datasets]
+        return DataLoader(
+            ConcatDataset(task_datasets),
+            batch_sampler=ConcatDatasetBatchSampler(datasets_samplers, cfg.batch_sizes) if cfg.use_custom_batch_sampler else None,
+            collate_fn=pad_to_max_len_collate_fn,
+            **cfg.dataloader
+        )
+    
+    def configure_optimizers(self):
+        self.optimizer = load_class_by_args(self.cfg.optimizer, add_args={"params": self.net.parameters()})
+        self.lr_scheduler = load_class_by_args(self.cfg.lr_scheduler, add_args={"optimizer": self.optimizer})
+        opts = {
+            "optimizer": self.optimizer,
+            "lr_scheduler": {
+                "scheduler": self.lr_scheduler,
+                "interval": "step"
+            }
+        }
+        return opts
+
+    def update_ema(self, alpha, global_step, model, ema_model):
+        alpha = min(1 - 1 / (global_step + 1), alpha)
+        for model_params, ema_params in zip(model.parameters(), ema_model.parameters()):
+            ema_params.data.mul_(alpha).add_(model_params.data, alpha=1 - alpha)
+
+    def on_before_zero_grad(self, *args, **kwargs):
+        self.update_ema(
+            self.cfg.ema_factor,
+            self.weight_scheduler.get_step_num(),
+            self.net,
+            self.teacher_net,
+        )
+
+    def training_step(self, batch, batch_indx):
+        dataset_ids = list(range(len(self.train_dataloader().dataset.datasets)))
+
+        losses = []
+        distillation_losses = []
+        for dataset_id in dataset_ids:
+            input_data = self.net.prepare_input_data(
+                task_id=dataset_id,
+                batch={
+                    c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
+                    for c, xs in batch.items()
+                }
+            )
+            if input_data is not None:
+                student_model_output = self.net(task_id=dataset_id, **input_data)
+                
+                with torch.no_grad():
+                    teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
+                    
+                model_loss = self.net.calculate_loss(
+                    task_id=dataset_id,
+                    student_model_output=student_model_output,
+                    teacher_model_output=teacher_model_output,
+                    input_data=input_data,
+                    batch={
+                        c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
+                        for c, xs in batch.items()
+                    },
+                    weight=self.weight_scheduler._get_lr()
+                )
+            else:
+                model_loss = torch.tensor(0.0)
+
+            losses.append(model_loss)
+
+            # if "cross_mean_teacher" in self.cfg:
+            #     for model_id in dataset_ids:
+            #         student_model_output = self.net(log_mel_spec, task_id=model_id)
+            #         with torch.no_grad():
+            #             teacher_model_output = self.teacher_net(log_mel_spec, task_id=model_id)
+            #             distillation_loss = self.teacher_net.calculate_distillation_loss(
+            #                 task_id=model_id, 
+            #                 student_model_output=student_model_output,
+            #                 teacher_model_output=teacher_model_output
+            #             )
+            #             distillation_losses.append(distillation_loss)
+
+        if "task_mix" in self.cfg and self.cfg.task_mix.type == "hard":
+            task_id = np.random.choice(a=dataset_ids, p=self.cfg.task_mix.probs)
+            supervised_loss = losses[task_id]
+        else:
+            supervised_loss = sum(loss_value * coef for loss_value, coef in zip(losses, self.cfg.task_mix.probs))
+        
+        self_supervised_loss = sum(distillation_losses)
+        
+        weight = 0
+        if "cross_mean_teacher" in self.cfg:
+            weight = self.weight_scheduler._get_lr() * self.cfg.cross_mean_teacher.max_weight
+
+        total_loss = supervised_loss + self_supervised_loss * weight
+        
+        self.log("train/supervised_loss", supervised_loss)
+        self.log("train/self_supervised_loss", self_supervised_loss)
+        self.log("train/weight", weight)
+        self.log("train/total_loss", total_loss)
+        self.log("train/weight_scheduler_lr", self.weight_scheduler._get_lr())
+        for i, loss_value in enumerate(losses):
+            self.log(f"train/loss_{i}", loss_value)
+        
+        return total_loss
+
+    def lr_scheduler_step(self, *args, **kwargs):
+        self.lr_scheduler.step()
+        self.weight_scheduler.step()
+
+    def validation_step(self, batch, batch_indx):
+        dataset_ids = set(torch.stack(batch["dataset_id"]).reshape(-1).tolist())
+
+        with torch.no_grad():
+            for dataset_id in dataset_ids:
+                input_data = self.teacher_net.prepare_input_data(
+                    task_id=dataset_id,
+                    batch={
+                        c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
+                        for c, xs in batch.items()
+                    }
+                )
+                teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
+                model_results = self.teacher_net.validate(
+                    task_id=dataset_id,
+                    model_output=teacher_model_output,
+                    batch={
+                        c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
+                        for c, xs in batch.items()
+                    }
+                )
+                self.val_steps_buffers[dataset_id].append(model_results)
+
+    def on_validation_epoch_end(self):
+        if not self.trainer.sanity_checking:
+            logs = {}
+            for dataset_id, val_steps in self.val_steps_buffers.items():
+                task_logs = self.teacher_net.collect_validation_metrics(
+                    task_id=dataset_id,
+                    val_steps=val_steps,
+                    dataset=self.val_dataloader().dataset.datasets[dataset_id]
+                )
+                for log_name, log_value in task_logs.items():
+                    logs[f"val/ds_id_{dataset_id}.{log_name}"] = log_value
+            self.log_dict(logs)
+
+        self.clear_buffers()
+
+    def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
+        pass
+
+    def train_dataloader(self):
+        return self.train_dl
+
+    def val_dataloader(self):
+        return self.val_dl

@@ -45,8 +45,9 @@ def main(args):
     params = []
     for row in df.iloc:
         src_wav_path = os.path.join(args.src_wavs_dir, row["filename"])
-        tgt_emb_file = os.path.join(args.save_embeddings_dir_path, row["emb_filename"])
-        params.append((src_wav_path, tgt_emb_file))
+        if os.path.exists(src_wav_path):
+            tgt_emb_file = os.path.join(args.save_embeddings_dir_path, row["emb_filename"])
+            params.append((src_wav_path, tgt_emb_file))
 
     for p in tqdm(params):
         F(p)

@@ -20,7 +20,8 @@ class DCASE2024Task4PartDataset(Dataset):
         label_name_to_id: Dict[str, int],
         out_n_frames_scale: int,
         features_extractor,
-        part_id: int = None
+        part_id: int = None,
+        is_validation_set: bool = False
     ):
         super().__init__()
 
@@ -71,6 +72,7 @@ class DCASE2024Task4PartDataset(Dataset):
         self.out_n_frames_scale = out_n_frames_scale
         self.features_extractor = features_extractor
         self.part_id = part_id
+        self.is_validation_set = is_validation_set
 
     def get_sub_part_id(self, idx):
         for i, sub_part in enumerate(self.sub_parts):
@@ -97,18 +99,19 @@ class DCASE2024Task4PartDataset(Dataset):
         
         mel_spec_full_path = os.path.join(self.sub_parts[sub_part_id]["mel_specs_root"], any_row["features_filename"])
         mel_spec = torch.load(mel_spec_full_path)
-        mel_spec = self.features_extractor.apply_aug(mel_spec)
+        if not self.is_validation_set:
+            mel_spec = self.features_extractor.apply_aug(mel_spec)
 
         mel_spec_len = mel_spec.shape[1]
 
         out_frames = int(np.round(mel_spec_len / self.out_n_frames_scale))
 
         if self.type == "weak":
-            label = torch.zeros(self.n_labels, 1).to(mel_spec.device).long()  # [n_labels, 1]
+            label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, 1]
             assert len(self.sub_parts[sub_part_id]["filename_to_rows"][filename]) == 1
             for label_name in any_row["event_labels"].split(","):
                 label_id = self.label_name_to_id[label_name]
-                label[label_id, 0] = 1
+                label[label_id, :] = 1
         elif self.type == "strong":
             label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, T]
             for row in self.sub_parts[sub_part_id]["filename_to_rows"][filename]:
@@ -120,7 +123,7 @@ class DCASE2024Task4PartDataset(Dataset):
                 assert 0 <= ql <= qr < out_frames
                 label[label_id, ql: qr + 1] = 1
         elif self.type == "unlabel":
-            label = torch.zeros(self.n_labels, 1).to(mel_spec.device).long()  # [n_labels, T]
+            label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, T]
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
@@ -143,7 +146,8 @@ class DCASE2024Task4Dataset(Dataset):
         dataset_id,
         data_config_path, 
         out_n_frames_scale: int,
-        batch_parts
+        batch_parts,
+        is_validation_set: bool = False
     ):
         super().__init__()
         self.features_extractor = features_extractor
@@ -151,6 +155,7 @@ class DCASE2024Task4Dataset(Dataset):
         self.data_cfg = OmegaConf.load(data_config_path)
         self.out_n_frames_scale = out_n_frames_scale
         self.batch_parts = batch_parts
+        self.is_validation_set = is_validation_set
 
         self.parts_datasets_list = [
             DCASE2024Task4PartDataset(
@@ -158,7 +163,8 @@ class DCASE2024Task4Dataset(Dataset):
                 label_name_to_id=self.data_cfg.label_name_to_id,
                 out_n_frames_scale=self.out_n_frames_scale,
                 features_extractor=self.features_extractor,
-                part_id=i
+                part_id=i,
+                is_validation_set=self.is_validation_set
             )
             for i, batch_part in enumerate(self.batch_parts)
         ]

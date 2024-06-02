@@ -10,6 +10,7 @@ from scipy.ndimage import median_filter
 import numpy as np
 import sed_scores_eval
 from sed_scores_eval import collar_based, intersection_based
+from src.data.augs import mixup
 
 
 class CRNN(nn.Module):
@@ -19,7 +20,10 @@ class CRNN(nn.Module):
         channels: List[int] = None,
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
-        median_filter_size: int = None
+        median_filter_size: int = None,
+        loss: dict = None,
+        augs: dict = None,
+        freeze: bool = False
     ):
         super().__init__()
 
@@ -39,8 +43,20 @@ class CRNN(nn.Module):
         self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
 
         self.median_filter_size = median_filter_size
+        self.loss = loss
+        self.augs = augs
+        
+        self.freeze = freeze
+        if self.freeze:
+            print(f"FREEZE CRNN MODEL")
+            self.eval()
+            for param in self.parameters():
+                param.requires_grad = False
 
-    def forward(self, x: torch.tensor) -> torch.tensor:
+    def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
+        if self.freeze:
+            self.eval()
+
         """
         x: tensor of shape [batch_size, C, T, F]
         """
@@ -64,18 +80,98 @@ class CRNN(nn.Module):
         weak_pred = torch.clamp(weak_pred, min=0, max=1)  # [batch_size, n_labels]
 
         return strong_pred, weak_pred
+
+    def take_log(self, mels):
+        return (mels + 1e-5).log() / 10
     
-    def calculate_loss(self, model_output, label):
-        # label: [batch_size, n_labels, T]
-        strong_pred, weak_pred = model_output  # [batch_size, n_labels, T]
-        strong_loss = F.binary_cross_entropy(
-            input=strong_pred,
-            target=label
-        )
-        return strong_loss
+    def prepare_input_data(self, batch, *args, **kwargs):
+        if len(batch["mel_spec"]) == 0:
+            return
+
+        mel_spec = torch.stack(batch["mel_spec"])   # [batch_size, n_mels, T]
+        mel_spec = torch.transpose(mel_spec, 1, 2)  # [batch_size, T, n_mels]
+        mel_spec = mel_spec.unsqueeze(dim=1)        # [batch_size, 1, T, n_mels]
+        log_mel_spec = self.take_log(mel_spec)      # [batch_size, 1, T, n_mels]
+        
+        label = torch.stack(batch["label"])         # [batch_size, n_labels, T]
+        
+        part_ids = torch.stack(batch["part_id"]).reshape(-1)       # [batch_size]
+        batch_size = label.shape[0]
+        part_name_to_mask = {
+            part.name: part_ids == part_id
+            for part_id, part in enumerate(self.loss.batch_parts)
+        }
+
+        if self.training and "mixup" in self.loss.augs and np.random.uniform(0, 1) < self.loss.augs.mixup.p:
+            for part_names in self.loss.augs.mixup.parts:
+                mixup_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
+                for part_name in part_names:
+                    mixup_mask |= part_name_to_mask[part_name]
+
+                log_mel_spec[mixup_mask], label[mixup_mask] = mixup(
+                    [log_mel_spec[mixup_mask], label[mixup_mask]],
+                    coef=self.loss.augs.mixup.coef
+                )
+        
+        return {
+            "x": log_mel_spec,
+            "label": label
+        }
+
+    def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, weight, *args, **kwargs):
+        label = input_data["label"]         # [batch_size, n_labels, T]
+
+        if label.shape[0] == 0:
+            return torch.tensor(0.0)
+
+        if self.loss.type == "bce":
+            strong_pred, _ = student_model_output  # [batch_size, n_labels, T]
+            loss = F.binary_cross_entropy(
+                input=strong_pred,
+                target=label
+            )
+        elif self.loss.type == "mean_teacher":
+            part_ids = torch.stack(batch["part_id"]).reshape(-1)       # [batch_size]
+            batch_size = label.shape[0]
+            part_name_to_mask = {
+                part.name: part_ids == part_id
+                for part_id, part in enumerate(self.loss.batch_parts)
+            }
+            
+            strong_mask = torch.zeros(batch_size).to(label.device).bool()
+            weak_mask = torch.zeros(batch_size).to(label.device).bool()
+            for part_name, mask in part_name_to_mask.items():
+                if "strong" in part_name:
+                    strong_mask |= mask
+                if "weak" in part_name:
+                    weak_mask |= mask
+                    
+            labels_weak = label[weak_mask][:, :, 0]  # [batch_size, n_labels]
+            labels_strong = label[strong_mask]        # [batch_size, n_labels, T_out]
+        
+            student_pred_strong, student_pred_weak = student_model_output
+            student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[strong_mask], target=labels_strong) if labels_strong.shape[0] > 0 else torch.tensor(0.0)
+            student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak) if labels_weak.shape[0] > 0 else torch.tensor(0.0)
+            student_supervised_loss = student_strong_loss + student_weak_loss
+            
+            teacher_pred_strong, teacher_pred_weak = teacher_model_output
+            
+            self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
+            self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
+            self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
+            
+            loss = student_supervised_loss + self_supervised_loss * weight * self.loss.max_weight
+        else:
+            raise ValueError(f"Can not recognize loss.type = {self.loss.type}")
+
+        return loss
     
-    def validate(self, model_output, label, batch):
-        # label: [batch_size, n_labels, T]
+    def calculate_distillation_loss(self, student_model_output, teacher_model_output):
+        student_strong_pred, _ = student_model_output
+        teacher_strong_pred, _ = teacher_model_output
+        return F.mse_loss(input=student_strong_pred, target=teacher_strong_pred)
+
+    def validate(self, model_output, batch, *args, **kwargs):
         strong_pred, _ = model_output  # [batch_size, n_labels, T]
         return {
             "part_ids": batch["part_id"],

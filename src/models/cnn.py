@@ -44,6 +44,7 @@ class CNN(nn.Module):
         nb_filters=[64, 64, 64],
         pooling=[(1, 4), (1, 4), (1, 4)],
         normalization="batch",
+        freeze: bool = False
     ):
         super(CNN, self).__init__()
 
@@ -87,8 +88,18 @@ class CNN(nn.Module):
             )  # bs x tframe x mels
 
         self.cnn = cnn
+        
+        self.freeze = freeze
+        if self.freeze:
+            print(f"FREEZE CNN MODEL")
+            self.eval()
+            for param in self.parameters():
+                param.requires_grad = False
 
-    def forward(self, x, *args, **kwargs):
+    def forward(self, x=None, *args, **kwargs):
+        if self.freeze:
+            self.eval()
+
         """
         Forward step of the CNN module
 
@@ -112,7 +123,8 @@ class CNNClassifier(nn.Module):
         use_log_mel_spec_derivative_over_time: bool = False,
         channels: List[int] = None,
         kernel_size: List[int] = None,
-        avg_kernel_size: List[List[int]] = None
+        avg_kernel_size: List[List[int]] = None,
+        freeze: bool = False
     ):
         super().__init__()
         
@@ -132,14 +144,22 @@ class CNNClassifier(nn.Module):
 
         self.attn_fc = nn.Sequential(nn.Linear(channels[-1], channels[-1]), nn.Softmax(dim=1))  # 1 is the time axis
         self.fc = nn.Linear(channels[-1], n_labels)
+        
+        self.freeze = freeze
+        if self.freeze:
+            print(f"FREEZE CNN CLASSIFIER MODEL")
+            self.eval()
+            for param in self.parameters():
+                param.requires_grad = False
 
-    def forward(self, x: torch.tensor) -> torch.tensor:
+    def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
+        if self.freeze:
+            self.eval()
+
         """
         x: tensor of shape [batch_size, C, T, F]
         """
-        print(x.shape)
         x = self.cnn(x)  # [batch_size, C, T, F]
-        print(x.shape)
 
         x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
@@ -156,13 +176,35 @@ class CNNClassifier(nn.Module):
 
         return weak_pred_logits  # [batch_size, n_labels]
 
-    def calculate_loss(self, model_output, label):
-        # label: [batch_size, n_labels]
-        weak_pred_logits = model_output  # [batch_size, n_labels]
-        return F.cross_entropy(weak_pred_logits, label)
+    def take_log(self, mels):
+        return (mels + 1e-5).log() / 10
 
-    def validate(self, model_output, label, *args, **kwargs):
-        # label: [batch_size, n_labels]
+    def prepare_input_data(self, batch, *args, **kwargs):
+        if len(batch["mel_spec"]) == 0:
+            return
+
+        mel_spec = torch.stack(batch["mel_spec"])   # [batch_size, n_mels, T]
+        mel_spec = torch.transpose(mel_spec, 1, 2)  # [batch_size, T, n_mels]
+        mel_spec = mel_spec.unsqueeze(dim=1)        # [batch_size, 1, T, n_mels]
+        log_mel_spec = self.take_log(mel_spec)      # [batch_size, 1, T, n_mels]
+        return {
+            "x": log_mel_spec,
+            "label": torch.stack(batch["label"])
+        }
+
+    def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, *args, **kwargs):
+        label = input_data["label"]         # [batch_size]
+        if label.shape[0] == 0:
+            return torch.tensor(0.0)
+        return F.cross_entropy(student_model_output, label)
+
+    def calculate_distillation_loss(self, student_model_output, teacher_model_output):
+        student_weak_pred = student_model_output
+        teacher_weak_pred  = teacher_model_output
+        return F.mse_loss(input=student_weak_pred, target=teacher_weak_pred)
+
+    def validate(self, model_output, batch, *args, **kwargs):
+        label = torch.stack(batch["label"])         # [batch_size]
         weak_pred_logits = model_output  # [batch_size, n_labels]
         samples_loss = F.cross_entropy(weak_pred_logits, label, reduction="none")
         _, preds = torch.max(weak_pred_logits, dim=1)  # [batch_size]

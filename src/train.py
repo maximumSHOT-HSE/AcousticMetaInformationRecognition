@@ -34,6 +34,7 @@ def main(args):
     os.makedirs(log_dir, exist_ok=True)
     tb_logger = TensorBoardLogger(save_dir=log_dir, name=cfg.logger.exp_name)
 
+    cfg.model["exp_dir"] = exp_dir
     model = load_class_by_config(cfg.model)
 
     lr_monitor = LearningRateMonitor()

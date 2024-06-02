@@ -3,7 +3,6 @@ import torch
 
 
 def collate_tensor_with_pad_to_max_len(samples: List[torch.tensor]):
-    # samples: [?, T]
     max_time = max(s.shape[1] for s in samples)
     return torch.stack([torch.cat((x, torch.zeros(x.shape[0], max_time - x.shape[1])), dim=1) for x in samples])
 
