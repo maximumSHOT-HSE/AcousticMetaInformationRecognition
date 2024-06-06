@@ -4,6 +4,8 @@ import torch.nn.functional as F
 from typing import List, Tuple
 from src.utils import calculate_number_of_parameters
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
+import numpy as np
+from src.data.augs import mixstyle
 
 
 class GLU(nn.Module):
@@ -124,7 +126,8 @@ class CNNClassifier(nn.Module):
         channels: List[int] = None,
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
-        freeze: bool = False
+        freeze: bool = False,
+        augs: dict = {}
     ):
         super().__init__()
         
@@ -151,6 +154,8 @@ class CNNClassifier(nn.Module):
             self.eval()
             for param in self.parameters():
                 param.requires_grad = False
+                
+        self.augs = augs
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         if self.freeze:
@@ -177,16 +182,32 @@ class CNNClassifier(nn.Module):
         return weak_pred_logits  # [batch_size, n_labels]
 
     def take_log(self, mels):
-        return (mels + 1e-5).log() / 10
+        # mels: [batch_size, n_mels, T]
+        log_mel_spec = (mels + 1e-5).log()
+        return log_mel_spec / 10
+        # min_log_mel = torch.amin(log_mel_spec, dim=[-1, -2], keepdim=True)
+        # max_log_mel = torch.amax(log_mel_spec, dim=[-1, -2], keepdim=True)
+        # log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
+        # log_mel_spec = log_mel_spec * 2 - 1
+        # return log_mel_spec
 
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mel_spec"]) == 0:
             return
 
         mel_spec = torch.stack(batch["mel_spec"])   # [batch_size, n_mels, T]
-        mel_spec = torch.transpose(mel_spec, 1, 2)  # [batch_size, T, n_mels]
-        mel_spec = mel_spec.unsqueeze(dim=1)        # [batch_size, 1, T, n_mels]
-        log_mel_spec = self.take_log(mel_spec)      # [batch_size, 1, T, n_mels]
+        log_mel_spec = self.take_log(mel_spec)      # [batch_size, n_mels, T]
+
+        if self.training and "mixstyle" in self.augs and np.random.uniform(0, 1) < self.augs.mixstyle.p:
+            log_mel_spec = mixstyle(
+                log_mel_spec,
+                alpha=self.augs.mixstyle.alpha,
+                eps=self.augs.mixstyle.eps
+            )
+            
+        log_mel_spec = torch.transpose(log_mel_spec, 1, 2)  # [batch_size, T, n_mels]
+        log_mel_spec = log_mel_spec.unsqueeze(dim=1)        # [batch_size, 1, T, n_mels]
+        
         return {
             "x": log_mel_spec,
             "label": torch.stack(batch["label"])
@@ -201,7 +222,7 @@ class CNNClassifier(nn.Module):
     def calculate_distillation_loss(self, student_model_output, teacher_model_output):
         student_weak_pred = student_model_output
         teacher_weak_pred  = teacher_model_output
-        return F.mse_loss(input=student_weak_pred, target=teacher_weak_pred)
+        return F.mse_loss(input=F.softmax(student_weak_pred, dim=-1), target=F.softmax(teacher_weak_pred, dim=-1))
 
     def validate(self, model_output, batch, *args, **kwargs):
         label = torch.stack(batch["label"])         # [batch_size]

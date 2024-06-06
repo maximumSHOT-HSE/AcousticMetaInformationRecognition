@@ -28,7 +28,13 @@ class MTL(pl.LightningModule):
         if "init_net" in cfg:
             state_dict_path = os.path.join(cfg.exp_dir, cfg.init_net)
             print(f"Load weights from: {state_dict_path}")
-            self.net.load_state_dict(torch.load(state_dict_path))
+            new_state_dict = self.net.state_dict()
+            for k, v in torch.load(state_dict_path)["state_dict"].items():
+                if k.startswith("teacher_net."):
+                    nk = k[len("teacher_net."):]
+                    if v.shape == new_state_dict[nk].shape:
+                        new_state_dict[nk] = v 
+            self.net.load_state_dict(new_state_dict)
 
         self.train_dl = self.build_dataloader(cfg.train_ds) if "train_ds" in cfg else None
         self.val_dl = self.build_dataloader(cfg.val_ds) if "val_ds" in cfg else None
@@ -118,17 +124,19 @@ class MTL(pl.LightningModule):
 
             losses.append(model_loss)
 
-            # if "cross_mean_teacher" in self.cfg:
-            #     for model_id in dataset_ids:
-            #         student_model_output = self.net(log_mel_spec, task_id=model_id)
-            #         with torch.no_grad():
-            #             teacher_model_output = self.teacher_net(log_mel_spec, task_id=model_id)
-            #             distillation_loss = self.teacher_net.calculate_distillation_loss(
-            #                 task_id=model_id, 
-            #                 student_model_output=student_model_output,
-            #                 teacher_model_output=teacher_model_output
-            #             )
-            #             distillation_losses.append(distillation_loss)
+            if "cross_mean_teacher" in self.cfg and input_data is not None:
+                for model_id in dataset_ids:
+                    student_model_output = self.net(task_id=model_id, **input_data)
+                    
+                    with torch.no_grad():
+                        teacher_model_output = self.teacher_net(task_id=model_id, **input_data)
+                    
+                    distillation_loss = self.net.calculate_distillation_loss(
+                        task_id=model_id, 
+                        student_model_output=student_model_output,
+                        teacher_model_output=teacher_model_output
+                    )
+                    distillation_losses.append(distillation_loss)
 
         if "task_mix" in self.cfg and self.cfg.task_mix.type == "hard":
             task_id = np.random.choice(a=dataset_ids, p=self.cfg.task_mix.probs)
@@ -171,9 +179,12 @@ class MTL(pl.LightningModule):
                     }
                 )
                 teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
+                # student_model_output = self.net(task_id=dataset_id, **input_data)
                 model_results = self.teacher_net.validate(
                     task_id=dataset_id,
                     model_output=teacher_model_output,
+                    # model_output=student_model_output,
+                    input_data=input_data,
                     batch={
                         c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
                         for c, xs in batch.items()

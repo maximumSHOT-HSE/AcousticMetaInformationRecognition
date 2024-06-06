@@ -1,5 +1,5 @@
 model:
-  class_name: src.trainers.asc_sed_supervised.ASC_SED_Supervised
+  class_name: src.trainers.mtl.MTL
 
   ema_factor: 0.999
   out_n_frames_scale: &out_n_frames_scale 4.005
@@ -19,8 +19,61 @@ model:
       time_mask_ratio: 0.15
       freq_mask_ratio: 0.15      
 
+  task_mix:
+    type: hard
+    probs: [0.5, 0.5]
+
+  train_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
+        is_validation_set: false
+
+      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/train.yaml
+        out_n_frames_scale: *out_n_frames_scale
+        batch_parts: &batch_parts
+          - name: real_strong
+            batch_ratio: 0.125
+          - name: synthetic_strong
+            batch_ratio: 0.125
+          - name: unlabel_in_domain
+            batch_ratio: 0.5
+          - name: weak
+            batch_ratio: 0.25
+
+        is_validation_set: false
+
+    batch_sizes: [128, 64]
+    use_custom_batch_sampler: true
+
+    dataloader:
+      num_workers: 4
+  
+  val_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
+        is_validation_set: true
+
+      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/validation.yaml
+        out_n_frames_scale: *out_n_frames_scale
+        batch_parts:
+          - name: real
+          - name: synthetic_2021
+
+        is_validation_set: true
+    
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 48
+      shuffle: False
+
   net:
-    class_name: src.models.mtl.mtl_crnn.MTL_CRNN
+    class_name: src.models.mtl.mtl_model.MTL_Model
 
     common:
       class_name: src.models.cnn.CNN
@@ -45,52 +98,21 @@ model:
         kernel_size: [3]
         avg_kernel_size: [[1, 1]]
         median_filter_size: 7
+        loss:
+          type: "mean_teacher"
+          max_weight: 2
+          batch_parts: *batch_parts
+          augs:
+            mixup:
+              p: 0.5
+              coef: 0.2
+              parts: [
+                [real_strong, synthetic_strong],
+                [weak]
+              ]
 
-  loss:
-    weights: [0.7, 0.3]
-
-  train_ds:
-    datasets:
-      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
-        data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
-
-      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
-        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/train.yaml
-        out_n_frames_scale: *out_n_frames_scale
-        batch_parts:
-          - name: real_strong
-            batch_ratio: 1.0
-          # - name: synthetic_strong
-          #   batch_ratio: 0.
-          # - name: unlabel_in_domain
-          #   batch_ratio: 0.1
-          # - name: weak
-          #   batch_ratio: 0.1
-
-    batch_sizes: [128, 24]
-    use_custom_batch_sampler: true
-
-    dataloader:
-      num_workers: 4
-  
-  val_ds:
-    datasets:
-      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
-        data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
-
-      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
-        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/validation.yaml
-        out_n_frames_scale: *out_n_frames_scale
-        batch_parts:
-          - name: real
-          - name: synthetic_2021
-    
-    use_custom_batch_sampler: false
-
-    dataloader:
-      num_workers: 4
-      batch_size: 48
-      shuffle: False
+  cross_mean_teacher:
+    max_weight: 0.5
 
   optimizer:
     class_name: torch.optim.AdamW
@@ -99,17 +121,17 @@ model:
 
   lr_scheduler:
     class_name: transformers.get_cosine_schedule_with_warmup
-    num_warmup_steps: 41000
-    num_training_steps: 410000
+    num_warmup_steps: 25000
+    num_training_steps: 250000
 
   weight_scheduler: 
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
-    ramp_up_steps: 41000
-    start_annealing: 82000
-    max_steps: 410000
+    ramp_up_steps: 25000
+    start_annealing: 50000
+    max_steps: 250000
     exp_factor: -5
-    max_value: 0.5
-    min_value: 0.25
+    max_value: 1
+    min_value: 0.5
 
 checkpoints_saving:
   save_last: true
@@ -119,11 +141,11 @@ checkpoints_saving:
   every_n_epochs: &every_n_epochs 1
 
 trainer:
-  max_epochs: 300
+  max_epochs: 450
   accelerator: auto
   devices: 1
   check_val_every_n_epoch: *every_n_epochs
-  accumulate_grad_batches: 2
+  accumulate_grad_batches: 1
   gradient_clip_val: 5
 
 logger:

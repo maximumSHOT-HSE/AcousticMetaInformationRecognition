@@ -20,9 +20,10 @@ class CRNN(nn.Module):
         channels: List[int] = None,
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
+        output_dimenstion: int = 10,
         median_filter_size: int = None,
-        loss: dict = None,
-        augs: dict = None,
+        loss: dict = {},
+        augs: dict = {},
         freeze: bool = False
     ):
         super().__init__()
@@ -38,10 +39,14 @@ class CRNN(nn.Module):
         )
 
         self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
-        self.fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Sigmoid())
+        self.fc = nn.Sequential(
+            nn.Linear(2 * channels[-1], output_dimenstion),
+            nn.Identity() if loss.get("type") == "embeddings" else nn.Sigmoid()
+        )
 
-        self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], 10), nn.Softmax(dim=1))  # 1 is the time axis
+        self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], output_dimenstion), nn.Softmax(dim=1))  # 1 is the time axis
 
+        self.output_dimenstion = output_dimenstion
         self.median_filter_size = median_filter_size
         self.loss = loss
         self.augs = augs
@@ -76,8 +81,9 @@ class CRNN(nn.Module):
         attn = torch.permute(attn, (0, 2, 1))  # [batch_size, n_labels, T]
         weak_pred = (strong_pred * attn).sum(dim=2)  # [batch_size, n_labels]
 
-        strong_pred = torch.clamp(strong_pred, min=0, max=1)  # [batch_size, n_labels, T]
-        weak_pred = torch.clamp(weak_pred, min=0, max=1)  # [batch_size, n_labels]
+        if self.loss.get("type") != "embeddings":
+            strong_pred = torch.clamp(strong_pred, min=0, max=1)  # [batch_size, n_labels, T]
+            weak_pred = torch.clamp(weak_pred, min=0, max=1)  # [batch_size, n_labels]
 
         return strong_pred, weak_pred
 
@@ -102,7 +108,7 @@ class CRNN(nn.Module):
             for part_id, part in enumerate(self.loss.batch_parts)
         }
 
-        if self.training and "mixup" in self.loss.augs and np.random.uniform(0, 1) < self.loss.augs.mixup.p:
+        if self.training and "mixup" in self.loss.get("augs", {}) and np.random.uniform(0, 1) < self.loss.augs.mixup.p:
             for part_names in self.loss.augs.mixup.parts:
                 mixup_mask = torch.zeros(batch_size).to(mel_spec.device).bool()
                 for part_name in part_names:
@@ -113,10 +119,15 @@ class CRNN(nn.Module):
                     coef=self.loss.augs.mixup.coef
                 )
         
-        return {
+        input_data = {
             "x": log_mel_spec,
             "label": label
         }
+        
+        if "embeddings" in batch:
+            input_data["embeddings"] = torch.stack(batch["embeddings"])  # [batch_size, F, T]
+
+        return input_data
 
     def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, weight, *args, **kwargs):
         label = input_data["label"]         # [batch_size, n_labels, T]
@@ -161,6 +172,11 @@ class CRNN(nn.Module):
             self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
             
             loss = student_supervised_loss + self_supervised_loss * weight * self.loss.max_weight
+        elif self.loss.type == "embeddings":
+            strong_pred, _ = student_model_output  # [batch_size, emb_dim, T_out]
+            target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]
+            target_embeddings = F.interpolate(target_embeddings, size=strong_pred.shape[-1])  # [batch_size, emb_dim, T_out]
+            loss = F.mse_loss(input=strong_pred, target=target_embeddings)
         else:
             raise ValueError(f"Can not recognize loss.type = {self.loss.type}")
 
@@ -171,8 +187,16 @@ class CRNN(nn.Module):
         teacher_strong_pred, _ = teacher_model_output
         return F.mse_loss(input=student_strong_pred, target=teacher_strong_pred)
 
-    def validate(self, model_output, batch, *args, **kwargs):
+    def validate(self, model_output, batch, input_data, *args, **kwargs):
         strong_pred, _ = model_output  # [batch_size, n_labels, T]
+        
+        if self.loss.type == "embeddings":
+            target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]
+            target_embeddings = F.interpolate(target_embeddings, size=strong_pred.shape[-1])  # [batch_size, emb_dim, T_out]
+            return {
+                "part_ids": batch["part_id"],
+                "mse_loss": F.mse_loss(input=strong_pred, target=target_embeddings, reduction="none").mean(dim=-1).mean(dim=-1)  # [batch_size]
+            }
         return {
             "part_ids": batch["part_id"],
             "pred_strong": strong_pred,
@@ -183,6 +207,26 @@ class CRNN(nn.Module):
         val_datasets_list = dataset.get_parts_datasets_list()
         val_datasets_part_names = dataset.get_parts_names()
         logs = {}
+        
+        if self.loss.type == "embeddings":
+            total_mse_loss = 0
+            total_size = 0
+            for part_id, part_name in enumerate(val_datasets_part_names):
+                for val_step in val_steps:
+                    for sample_mse_loss, sample_part_id in zip(
+                        val_step["mse_loss"],
+                        val_step["part_ids"]
+                    ):
+                        if sample_part_id != part_id:
+                            continue
+                        total_mse_loss += sample_mse_loss
+                        total_size += 1
+
+            total_mse_loss /= total_size
+            return {
+                "mse_loss": total_mse_loss
+            }
+
         for part_id, part_name in enumerate(val_datasets_part_names):
             ground_truth_tsv_path = val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
             median_filter_size = self.median_filter_size

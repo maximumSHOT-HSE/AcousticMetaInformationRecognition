@@ -1,0 +1,48 @@
+label_name_to_id:
+  Alarm_bell_ringing:           0
+  Blender:                      1
+  Cat:                          2
+  Dishes:                       3
+  Dog:                          4
+  Electric_shaver_toothbrush:   5
+  Frying:                       6
+  Running_water:                7
+  Speech:                       8
+  Vacuum_cleaner:               9
+
+parts:
+  real_strong:
+    sub_parts:
+      - audio_dir:      desed_v3/out/audio/train/strong_label_real
+        mel_specs_dir:  desed_v3/out/mel_specs/train/strong_label_real
+        embeddings_dir: desed_v3/out/beats_embeddings/train/strong_label_real
+        meta:           desed_v3/out/metadata/train/audioset_strong.features.beats_embeddings.tsv
+
+    type: strong
+
+  synthetic_strong:
+    sub_parts:
+      - audio_dir:      desed_v3/out/dcase_synth/audio/train/synthetic21_train/soundscapes
+        mel_specs_dir:  desed_v3/out/dcase_synth/mel_specs/train/synthetic21_train/soundscapes
+        embeddings_dir: desed_v3/out/dcase_synth/beats_embeddings/train/synthetic21_train/soundscapes
+        meta:           desed_v3/out/dcase_synth/metadata/train/synthetic21_train/soundscapes.features.beats_embeddings.tsv
+
+    type: strong
+
+  weak:
+    sub_parts:
+      - audio_dir:      desed_v3/out/audio/train/weak
+        mel_specs_dir:  desed_v3/out/mel_specs/train/weak
+        embeddings_dir: desed_v3/out/beats_embeddings/train/weak
+        meta:           desed_v3/out/metadata/train/weak.features.beats_embeddings.tsv
+
+    type: weak
+
+  unlabel_in_domain:
+    sub_parts:
+      - audio_dir:      desed_v3/out/audio/train/unlabel_in_domain
+        mel_specs_dir:  desed_v3/out/mel_specs/train/unlabel_in_domain
+        embeddings_dir: desed_v3/out/beats_embeddings/train/unlabel_in_domain
+        meta:           desed_v3/out/metadata/train/unlabel_in_domain.features.beats_embeddings.tsv
+
+    type: unlabel

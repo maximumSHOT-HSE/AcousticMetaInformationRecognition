@@ -16,7 +16,13 @@ tqdm.pandas()
 
 class DCASE2024Task1Dataset(Dataset):
     
-    def __init__(self, features_extractor, dataset_id, data_config_path, is_validation_set):
+    def __init__(
+        self,
+        features_extractor,
+        dataset_id,
+        data_config_path,
+        is_validation_set: bool = False
+    ):
         super().__init__()
         self.root = os.environ["ASC_DATA_ROOT_DIR"]
         cfg = OmegaConf.load(data_config_path)

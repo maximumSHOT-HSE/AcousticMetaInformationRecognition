@@ -130,10 +130,15 @@ class DCASE2024Task4PartDataset(Dataset):
         output = {
             "mel_spec": (mel_spec, 1),          # [n_mels, T]
             "label": (label, 1),                # [n_labels, T] or [n_labels, 1],
-            "out_frames": (out_frames, 0)
+            "out_frames": (out_frames, 0),
+            "part_id": (self.part_id, 0),
         }
-
-        output["part_id"] = (self.part_id, 0)
+        
+        if "emb_filename" in any_row:
+            embeddings_full_path = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], any_row["emb_filename"])
+            embeddings = torch.load(embeddings_full_path)  # [T, F]
+            embeddings = torch.transpose(embeddings, 0, 1)  # [F, T]
+            output["embeddings"] = (embeddings, 1)  # [F, T]
 
         return output
 
@@ -152,22 +157,28 @@ class DCASE2024Task4Dataset(Dataset):
         super().__init__()
         self.features_extractor = features_extractor
         self.dataset_id = dataset_id
-        self.data_cfg = OmegaConf.load(data_config_path)
+
         self.out_n_frames_scale = out_n_frames_scale
         self.batch_parts = batch_parts
         self.is_validation_set = is_validation_set
 
-        self.parts_datasets_list = [
-            DCASE2024Task4PartDataset(
-                cfg=self.data_cfg.parts[batch_part.name],
-                label_name_to_id=self.data_cfg.label_name_to_id,
-                out_n_frames_scale=self.out_n_frames_scale,
-                features_extractor=self.features_extractor,
-                part_id=i,
-                is_validation_set=self.is_validation_set
-            )
-            for i, batch_part in enumerate(self.batch_parts)
-        ]
+        if data_config_path is not None:
+            self.data_cfg = OmegaConf.load(data_config_path)
+
+            self.parts_datasets_list = [
+                DCASE2024Task4PartDataset(
+                    cfg=self.data_cfg.parts[batch_part.name],
+                    label_name_to_id=self.data_cfg.label_name_to_id,
+                    out_n_frames_scale=self.out_n_frames_scale,
+                    features_extractor=self.features_extractor,
+                    part_id=i,
+                    is_validation_set=self.is_validation_set
+                )
+                for i, batch_part in enumerate(self.batch_parts)
+            ]
+        else:
+            self.data_cfg = None
+            self.parts_datasets_list = []
 
     def get_parts_datasets_list(self):
         return self.parts_datasets_list
