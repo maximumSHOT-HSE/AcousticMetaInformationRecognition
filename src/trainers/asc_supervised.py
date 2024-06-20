@@ -52,7 +52,7 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
         return opts
 
     def take_log(self, mels):
-        return (mels + 1e-5).log() / 10
+        return (mels + 1e-5).log()
 
     def training_step(self, batch, batch_indx):
         mel_spec = torch.stack(batch["mel_spec"])                  # [batch_size, n_mels, T_in]
@@ -60,7 +60,7 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
 
         log_mel_spec = self.take_log(mel_spec)  # [batch_size, n_mels, T_in]
 
-        if "mixstyle" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixstyle.p:
+        if "augs" in self.cfg and "mixstyle" in self.cfg.augs and np.random.uniform(0, 1) < self.cfg.augs.mixstyle.p:
             log_mel_spec = mixstyle(
                 log_mel_spec,
                 alpha=self.cfg.augs.mixstyle.alpha,
@@ -110,21 +110,21 @@ class AcousticSceneClassificationSupervised(pl.LightningModule):
         losses = torch.cat([x["losses"] for x in self.val_steps])
         
         logs = {
-            "val/tot_loss": losses.mean().item(),
-            "val/tot_accuracy_score": accuracy_score(y_true=labels, y_pred=preds),
-            "val/tot_f1_score": f1_score(y_true=labels, y_pred=preds, average="macro"),
-            "val/tot_precision_score": precision_score(y_true=labels, y_pred=preds, average="macro"),
-            "val/tot_recall_score": recall_score(y_true=labels, y_pred=preds, average="macro")
+            "val/ds_id_0.tot_loss": losses.mean().item(),
+            "val/ds_id_0.tot_accuracy_score": accuracy_score(y_true=labels, y_pred=preds),
+            "val/ds_id_0.tot_f1_score": f1_score(y_true=labels, y_pred=preds, average="macro"),
+            "val/ds_id_0.tot_precision_score": precision_score(y_true=labels, y_pred=preds, average="macro"),
+            "val/ds_id_0.tot_recall_score": recall_score(y_true=labels, y_pred=preds, average="macro")
         }
         
-        for i, l in enumerate(self.label_ids):
-            y_true = (labels == i).long()
-            y_pred = (preds == i).long()
+        # for i, l in enumerate(self.label_ids):
+        #     y_true = (labels == i).long()
+        #     y_pred = (preds == i).long()
 
-            logs[f"val/{l}.accuracy_score"] = accuracy_score(y_true=y_true, y_pred=y_pred)
-            logs[f"val/{l}.f1_score"] = f1_score(y_true=y_true, y_pred=y_pred)
-            logs[f"val/{l}.precision_score"] = precision_score(y_true=y_true, y_pred=y_pred)
-            logs[f"val/{l}.recall_score"] = recall_score(y_true=y_true, y_pred=y_pred)
+        #     logs[f"val/{l}.accuracy_score"] = accuracy_score(y_true=y_true, y_pred=y_pred)
+        #     logs[f"val/{l}.f1_score"] = f1_score(y_true=y_true, y_pred=y_pred)
+        #     logs[f"val/{l}.precision_score"] = precision_score(y_true=y_true, y_pred=y_pred)
+        #     logs[f"val/{l}.recall_score"] = recall_score(y_true=y_true, y_pred=y_pred)
 
         self.log_dict(logs)
 

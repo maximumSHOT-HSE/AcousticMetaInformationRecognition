@@ -39,7 +39,7 @@ def build_mel_spectrogram(wav_path: str) -> torch.tensor:
         sample_rate=16_000,
         n_fft=2048,
         win_length=2048,
-        hop_length=256,
+        hop_length=160,
         n_mels=128
     )(sig)
     return mel_spec

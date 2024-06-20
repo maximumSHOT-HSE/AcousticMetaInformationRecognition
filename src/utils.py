@@ -1,5 +1,6 @@
 from copy import deepcopy
 from omegaconf.listconfig import ListConfig
+import torch
 import torch.nn as nn
 
 
@@ -44,3 +45,14 @@ def override_config(cfg, overrides: dict):
 
 def calculate_number_of_parameters(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters())
+
+
+def load_state_dict(model, ckpt_path, prefix: str = ""):
+    new_state_dict = model.state_dict()
+    print(new_state_dict.keys())
+    for k, v in torch.load(ckpt_path, map_location="cuda" if torch.cuda.is_available() else "cpu")["state_dict"].items():
+        if k.startswith(prefix):
+            nk = k[len(prefix):]
+            if v.shape == new_state_dict[nk].shape:
+                new_state_dict[nk] = v 
+    model.load_state_dict(new_state_dict)

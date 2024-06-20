@@ -1,5 +1,5 @@
 import pytorch_lightning as pl
-from src.utils import load_class_by_args, load_class_by_config
+from src.utils import load_class_by_args, load_state_dict
 from omegaconf import OmegaConf
 import os
 from torch.utils.data import ConcatDataset, DataLoader, RandomSampler
@@ -28,13 +28,7 @@ class MTL(pl.LightningModule):
         if "init_net" in cfg:
             state_dict_path = os.path.join(cfg.exp_dir, cfg.init_net)
             print(f"Load weights from: {state_dict_path}")
-            new_state_dict = self.net.state_dict()
-            for k, v in torch.load(state_dict_path)["state_dict"].items():
-                if k.startswith("teacher_net."):
-                    nk = k[len("teacher_net."):]
-                    if v.shape == new_state_dict[nk].shape:
-                        new_state_dict[nk] = v 
-            self.net.load_state_dict(new_state_dict)
+            load_state_dict(self.net, state_dict_path, "teacher_net.")
 
         self.train_dl = self.build_dataloader(cfg.train_ds) if "train_ds" in cfg else None
         self.val_dl = self.build_dataloader(cfg.val_ds) if "val_ds" in cfg else None
@@ -43,6 +37,15 @@ class MTL(pl.LightningModule):
         
         self.teacher_net = deepcopy(self.net)
         self.weight_scheduler = load_class_by_args(self.cfg.weight_scheduler)
+        
+        self.distillation_model = None
+        if "distillation_model" in cfg:
+            self.distillation_model = load_class_by_args(cfg.distillation_model.net)
+            print(f"Init distillation model: {self.distillation_model.__class__}")
+            if "init_from" in cfg.distillation_model:
+                state_dict_path = os.path.join(cfg.exp_dir, cfg.distillation_model.init_from)
+                print(f"Init distillation model from: {state_dict_path}")
+                load_state_dict(self.distillation_model, state_dict_path, "teacher_net.")
 
     def clear_buffers(self):
         self.val_steps_buffers = defaultdict(list)
@@ -107,17 +110,20 @@ class MTL(pl.LightningModule):
                 
                 with torch.no_grad():
                     teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
-                    
+                    distillation_model_output = self.distillation_model(task_id=dataset_id, **input_data) if self.distillation_model is not None else None
+
                 model_loss = self.net.calculate_loss(
                     task_id=dataset_id,
                     student_model_output=student_model_output,
                     teacher_model_output=teacher_model_output,
+                    distillation_model_output=distillation_model_output,
                     input_data=input_data,
                     batch={
                         c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
                         for c, xs in batch.items()
                     },
-                    weight=self.weight_scheduler._get_lr()
+                    weight=self.weight_scheduler._get_lr(),
+                    distillation_weight=self.weight_scheduler._get_lr() * (self.cfg.distillation_model.max_weight if self.distillation_model is not None else 0)
                 )
             else:
                 model_loss = torch.tensor(0.0)
@@ -138,9 +144,11 @@ class MTL(pl.LightningModule):
                     )
                     distillation_losses.append(distillation_loss)
 
-        if "task_mix" in self.cfg and self.cfg.task_mix.type == "hard":
+        if self.cfg.task_mix.type == "hard":
             task_id = np.random.choice(a=dataset_ids, p=self.cfg.task_mix.probs)
             supervised_loss = losses[task_id]
+        elif self.cfg.task_mix.type == "choose":
+            supervised_loss = losses[self.cfg.task_mix.task_id]
         else:
             supervised_loss = sum(loss_value * coef for loss_value, coef in zip(losses, self.cfg.task_mix.probs))
         
@@ -208,10 +216,37 @@ class MTL(pl.LightningModule):
         self.clear_buffers()
 
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
-        pass
+        dataset_ids = set(torch.stack(batch["dataset_id"]).reshape(-1).tolist())
+        assert len(dataset_ids) == 1
+        with torch.no_grad():
+            for dataset_id in dataset_ids:
+                input_data = self.teacher_net.prepare_input_data(
+                    task_id=dataset_id,
+                    batch={
+                        c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
+                        for c, xs in batch.items()
+                    }
+                )
+                teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
+                # student_model_output = self.net(task_id=dataset_id, **input_data)
+                model_results = self.teacher_net.predict(
+                    task_id=dataset_id,
+                    model_output=teacher_model_output,
+                    # model_output=student_model_output,
+                    input_data=input_data,
+                    batch={
+                        c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
+                        for c, xs in batch.items()
+                    }
+                )
+                return model_results
 
     def train_dataloader(self):
         return self.train_dl
 
     def val_dataloader(self):
         return self.val_dl
+
+    def post_process_predictions(self, *args, **kwargs):
+        assert len(self.val_dataloader().dataset.datasets) == 1
+        self.teacher_net.post_process_predictions(labels=self.val_dataloader().dataset.datasets[0].get_labels(), *args, **kwargs)

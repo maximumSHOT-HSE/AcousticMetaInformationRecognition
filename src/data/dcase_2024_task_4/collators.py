@@ -25,7 +25,8 @@ def pad_to_max_len_collate_fn(samples: List[Dict[str, Tuple[Any, int]]]):
             if k not in samples[indices[0]]:
                 continue
 
-            need_to_pad = samples[indices[0]][k][1]
+            k_type = samples[indices[0]][k][1]
+            need_to_pad = k_type == 1
 
             samples_k = [samples[i][k][0] if k in samples[i] else None for i in indices]
             if any(x is None for x in samples_k):
@@ -34,7 +35,10 @@ def pad_to_max_len_collate_fn(samples: List[Dict[str, Tuple[Any, int]]]):
                 if need_to_pad:
                     collated_values = collate_tensor_with_pad_to_max_len(samples_k)
                 else:
-                    collated_values = torch.tensor(samples_k)
+                    if k_type == 2:
+                        collated_values = samples_k
+                    else:
+                        collated_values = torch.tensor(samples_k)
                     
             for j, i in enumerate(indices):
                 collated_batch[k][i] = collated_values[j]

@@ -41,6 +41,9 @@ class MTL_Model(nn.Module):
 
     def validate(self, task_id, *args, **kwargs):
         return self.task_specific[task_id].validate(*args, **kwargs)
+    
+    def predict(self, task_id, *args, **kwargs):
+        return self.task_specific[task_id].predict(*args, **kwargs)
 
     def collect_validation_metrics(self, task_id, *args, **kwargs):
         return self.task_specific[task_id].collect_validation_metrics(*args, **kwargs)
@@ -50,3 +53,7 @@ class MTL_Model(nn.Module):
 
     def get_task_ids_by_class_type(self, class_type):
         return [i for i, model in enumerate(self.task_specific) if isinstance(model, class_type)]
+
+    def post_process_predictions(self, *args, **kwargs):
+        assert len(self.task_specific) == 1
+        self.task_specific[0].post_process_predictions(*args, **kwargs)

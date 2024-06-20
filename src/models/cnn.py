@@ -6,6 +6,10 @@ from src.utils import calculate_number_of_parameters
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
 import numpy as np
 from src.data.augs import mixstyle
+from torchaudio.transforms import AmplitudeToDB
+from collections import defaultdict
+import os
+import pandas as pd
 
 
 class GLU(nn.Module):
@@ -53,41 +57,47 @@ class CNN(nn.Module):
         pooling = [(x[0], x[1]) for x in pooling]
 
         self.nb_filters = nb_filters
-        cnn = nn.Sequential()
+        cnn = nn.ModuleList()
+        # cnn = nn.Sequential()
 
         def conv(i, normalization="batch", dropout=None, activ="relu"):
             nIn = n_in_channel if i == 0 else nb_filters[i - 1]
             nOut = nb_filters[i]
-            cnn.add_module(
+            block = nn.Sequential()
+            block.add_module(
                 "conv{0}".format(i),
                 nn.Conv2d(nIn, nOut, kernel_size[i], 1, 1),
             )
             if normalization == "batch":
-                cnn.add_module(
+                block.add_module(
                     "batchnorm{0}".format(i),
                     nn.BatchNorm2d(nOut, eps=0.001, momentum=0.99),
                 )
             elif normalization == "layer":
-                cnn.add_module("layernorm{0}".format(i), nn.GroupNorm(1, nOut))
+                block.add_module("layernorm{0}".format(i), nn.GroupNorm(1, nOut))
 
             if activ.lower() == "leakyrelu":
-                cnn.add_module("relu{0}".format(i), nn.LeakyReLU(0.2))
+                block.add_module("relu{0}".format(i), nn.LeakyReLU(0.2))
             elif activ.lower() == "relu":
-                cnn.add_module("relu{0}".format(i), nn.ReLU())
+                block.add_module("relu{0}".format(i), nn.ReLU())
             elif activ.lower() == "glu":
-                cnn.add_module("glu{0}".format(i), GLU(nOut))
+                block.add_module("glu{0}".format(i), GLU(nOut))
             elif activ.lower() == "cg":
-                cnn.add_module("cg{0}".format(i), ContextGating(nOut))
+                block.add_module("cg{0}".format(i), ContextGating(nOut))
 
             if dropout is not None:
-                cnn.add_module("dropout{0}".format(i), nn.Dropout(dropout))
+                block.add_module("dropout{0}".format(i), nn.Dropout(dropout))
+                
+            return block
 
         # 128x862x64
         for i in range(len(nb_filters)):
-            conv(i, normalization=normalization, dropout=conv_dropout, activ=activation)
-            cnn.add_module(
+            block = conv(i, normalization=normalization, dropout=conv_dropout, activ=activation)
+            # conv(i, normalization=normalization, dropout=conv_dropout, activ=activation)
+            block.add_module(
                 "pooling{0}".format(i), nn.AvgPool2d(pooling[i])
             )  # bs x tframe x mels
+            cnn.append(block)
 
         self.cnn = cnn
         
@@ -112,7 +122,13 @@ class CNN(nn.Module):
             Tensor: batch embedded
         """
         # conv features
-        x = self.cnn(x)
+        # x = self.cnn(x)
+        for block in self.cnn:
+            y = block(x)
+            if x.shape == y.shape:
+                x = x + y
+            else:
+                x = y
         return x
 
 
@@ -164,16 +180,14 @@ class CNNClassifier(nn.Module):
         """
         x: tensor of shape [batch_size, C, T, F]
         """
+    
         x = self.cnn(x)  # [batch_size, C, T, F]
-
         x = x.mean(dim=-1)  # [batch_size, C, T]
-        x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
-        strong_pred = x  # [batch_size, T, F]
-        strong_pred = torch.permute(strong_pred, (0, 2, 1))  # [batch_size, F, T]
+        strong_pred = x  # [batch_size, F, T]
         
         # self attention for weak predictions
-        attn = self.attn_fc(x)  # [batch_size, T, F]
+        attn = self.attn_fc(torch.transpose(strong_pred, 1, 2))  # [batch_size, T, F]
         attn = torch.permute(attn, (0, 2, 1))  # [batch_size, F, T]
         weak_pred_logits = (strong_pred * attn).sum(dim=2)  # [batch_size, F]
         
@@ -182,14 +196,17 @@ class CNNClassifier(nn.Module):
         return weak_pred_logits  # [batch_size, n_labels]
 
     def take_log(self, mels):
-        # mels: [batch_size, n_mels, T]
-        log_mel_spec = (mels + 1e-5).log()
-        return log_mel_spec / 10
-        # min_log_mel = torch.amin(log_mel_spec, dim=[-1, -2], keepdim=True)
-        # max_log_mel = torch.amax(log_mel_spec, dim=[-1, -2], keepdim=True)
-        # log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
-        # log_mel_spec = log_mel_spec * 2 - 1
-        # return log_mel_spec
+       return (mels + 1e-5).log()
+    
+    # def take_log(self, mels):
+    #     # mels: [batch_size, n_mels, T]
+    #     log_mel_spec = (mels + 1e-5).log()
+    #     return log_mel_spec / 10
+    #     # min_log_mel = torch.amin(log_mel_spec, dim=[-1, -2], keepdim=True)
+    #     # max_log_mel = torch.amax(log_mel_spec, dim=[-1, -2], keepdim=True)
+    #     # log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
+    #     # log_mel_spec = log_mel_spec * 2 - 1
+    #     # return log_mel_spec
 
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mel_spec"]) == 0:
@@ -208,16 +225,39 @@ class CNNClassifier(nn.Module):
         log_mel_spec = torch.transpose(log_mel_spec, 1, 2)  # [batch_size, T, n_mels]
         log_mel_spec = log_mel_spec.unsqueeze(dim=1)        # [batch_size, 1, T, n_mels]
         
+        log_mel_spec = log_mel_spec.to(dtype=next(self.parameters()).dtype)
+
         return {
             "x": log_mel_spec,
             "label": torch.stack(batch["label"])
         }
 
-    def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, *args, **kwargs):
+    def calculate_loss(
+        self,
+        input_data,
+        student_model_output,
+        teacher_model_output,
+        distillation_model_output,
+        batch,
+        weight,
+        distillation_weight,
+        *args, **kwargs
+    ):
         label = input_data["label"]         # [batch_size]
         if label.shape[0] == 0:
             return torch.tensor(0.0)
-        return F.cross_entropy(student_model_output, label)
+        if distillation_model_output is None:
+            mask_labeled = label >= 0
+            # print(mask_labeled.float().mean())
+            loss = F.cross_entropy(student_model_output[mask_labeled], label[mask_labeled])
+            # print("DEBUG", student_model_output.shape)
+            self_supervised_loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(teacher_model_output, dim=1))
+            # print("DEBUG", self_supervised_loss)
+            loss += self_supervised_loss * weight
+            return loss
+        else:
+            loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(distillation_model_output, dim=1)) * distillation_weight
+            return loss
 
     def calculate_distillation_loss(self, student_model_output, teacher_model_output):
         student_weak_pred = student_model_output
@@ -234,7 +274,7 @@ class CNNClassifier(nn.Module):
             "preds": preds.detach().cpu().reshape(-1),
             "losses": samples_loss.detach().cpu().reshape(-1)
         }
-
+    
     def collect_validation_metrics(self, val_steps, *args, **kwargs):
         labels = torch.cat([x["labels"] for x in val_steps])
         preds = torch.cat([x["preds"] for x in val_steps])
@@ -247,14 +287,25 @@ class CNNClassifier(nn.Module):
             "tot_precision_score": precision_score(y_true=labels, y_pred=preds, average="macro"),
             "tot_recall_score": recall_score(y_true=labels, y_pred=preds, average="macro")
         }
-
-        for i in range(self.n_labels):
-            y_true = (labels == i).long()
-            y_pred = (preds == i).long()
-
-            logs[f"l_{i}.accuracy_score"] = accuracy_score(y_true=y_true, y_pred=y_pred)
-            logs[f"l_{i}.f1_score"] = f1_score(y_true=y_true, y_pred=y_pred)
-            logs[f"l_{i}.precision_score"] = precision_score(y_true=y_true, y_pred=y_pred)
-            logs[f"l_{i}.recall_score"] = recall_score(y_true=y_true, y_pred=y_pred)
         
         return logs
+
+    def predict(self, model_output, batch, *args, **kwargs):
+        weak_pred_logits = model_output                       # [batch_size, n_labels]
+        weak_pred_probs = F.softmax(weak_pred_logits, dim=1)  # [batch_size, n_labels]
+        return {
+            "pred_probs": weak_pred_probs.cpu(),
+            "filename": batch["filename"]
+        }
+
+    def post_process_predictions(self, predictions, inference_dir, labels, *args, **kwargs):
+        predictions_dict = defaultdict(list)
+
+        for batch_pred in predictions:
+            for pred_prob, filename in zip(batch_pred["pred_probs"], batch_pred["filename"]):
+                predictions_dict["filename"].append(filename)
+                for i, label in enumerate(labels):
+                    predictions_dict[label].append(pred_prob[i].item())
+                    
+        save_inference_tsv_path = os.path.join(inference_dir, "predictions.tsv")
+        pd.DataFrame.from_dict(predictions_dict).to_csv(save_inference_tsv_path, sep="\t", index=False)

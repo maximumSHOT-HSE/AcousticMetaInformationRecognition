@@ -52,8 +52,13 @@ class DCASE2024Task1Dataset(Dataset):
                 "audio_root": audio_root,
                 "mel_specs_root": mel_specs_root
             })
+        
         self.label_name_to_id = {lbl: i for i, lbl in enumerate(self.cfg.label_ids)}
+
         self.is_validation_set = is_validation_set
+
+    def get_labels(self):
+        return self.cfg.label_ids
 
     def get_random_sampler(self):
         return RandomSampler(self)
@@ -75,20 +80,21 @@ class DCASE2024Task1Dataset(Dataset):
         part_id, idx = self.get_part_id(idx)
         
         row = self.parts[part_id]["df"].iloc[idx]
-        # audio_path = os.path.join(self.parts[part_id]["audio_root"], row["filename"])
+        audio_path = os.path.join(self.parts[part_id]["audio_root"], row["filename"])
         mel_spec_path = os.path.join(self.parts[part_id]["mel_specs_root"], row["features_filename"])
         mel_spec = torch.load(mel_spec_path)  # [n_mels, T]
         # mel_spec, duration = self.features_extractor.build_mel_spec(audio_path)  # [n_mels, T]
         if not self.is_validation_set:
             mel_spec = self.features_extractor.apply_aug(mel_spec)
 
-        label = torch.tensor([self.label_name_to_id[row["scene_label"]]]) \
+        label = torch.tensor([self.label_name_to_id.get(row["scene_label"] if "scene_label" in row else "", -1)]) \
             .to(mel_spec.device).long()
 
         output = {
             "mel_spec": (mel_spec, 1),          # [n_mels, T]
             "label": (label, 0),                # [1],
-            "dataset_id": (self.dataset_id, 0)
+            "dataset_id": (self.dataset_id, 0),
+            "filename": (os.path.basename(audio_path), 2)  # [2 == no pad, just pack to list]
         }
 
         return output
