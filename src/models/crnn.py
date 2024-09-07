@@ -24,7 +24,8 @@ class CRNN(nn.Module):
         median_filter_size: int = None,
         loss: dict = {},
         augs: dict = {},
-        freeze: bool = False
+        freeze: bool = False,
+        normalization: str = "batch"
     ):
         super().__init__()
 
@@ -35,7 +36,7 @@ class CRNN(nn.Module):
             kernel_size=kernel_size,
             nb_filters=channels[1:],
             pooling=avg_kernel_size,
-            normalization="batch"
+            normalization=normalization
         )
 
         self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
@@ -121,7 +122,8 @@ class CRNN(nn.Module):
         
         input_data = {
             "x": log_mel_spec,
-            "label": label
+            "label": label,
+            "filename": batch["filename"]
         }
         
         if "embeddings" in batch:
@@ -156,15 +158,26 @@ class CRNN(nn.Module):
                     strong_mask |= mask
                 if "weak" in part_name:
                     weak_mask |= mask
-                    
+
             labels_weak = label[weak_mask][:, :, 0]  # [batch_size, n_labels]
             labels_strong = label[strong_mask]        # [batch_size, n_labels, T_out]
         
             student_pred_strong, student_pred_weak = student_model_output
-            student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[strong_mask], target=labels_strong) if labels_strong.shape[0] > 0 else torch.tensor(0.0)
-            student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak) if labels_weak.shape[0] > 0 else torch.tensor(0.0)
-            student_supervised_loss = student_strong_loss + student_weak_loss
             
+            supervised_loss_type = self.loss.get("supervised_loss_type", "labeled")
+            if supervised_loss_type == "labeled":
+                student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[strong_mask], target=labels_strong) if labels_strong.shape[0] > 0 else torch.tensor(0.0)
+                student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak) if labels_weak.shape[0] > 0 else torch.tensor(0.0)
+                student_supervised_loss = student_strong_loss + student_weak_loss
+            elif supervised_loss_type == "pseudo":
+                if student_pred_strong.shape[2] != label.shape[2]:
+                    assert abs(student_pred_strong.shape[2] - label.shape[2]) <= 1
+                    label = F.interpolate(label, student_pred_strong.shape[2])
+
+                student_supervised_loss = F.mse_loss(input=student_pred_strong, target=label)
+            else:
+                raise ValueError(f"Unrecognized supervised loss type: {supervised_loss_type}")
+
             teacher_pred_strong, teacher_pred_weak = teacher_model_output
             
             self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
@@ -197,6 +210,7 @@ class CRNN(nn.Module):
                 "part_ids": batch["part_id"],
                 "mse_loss": F.mse_loss(input=strong_pred, target=target_embeddings, reduction="none").mean(dim=-1).mean(dim=-1)  # [batch_size]
             }
+            
         return {
             "part_ids": batch["part_id"],
             "pred_strong": strong_pred,

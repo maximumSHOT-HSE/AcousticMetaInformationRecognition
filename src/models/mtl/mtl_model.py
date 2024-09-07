@@ -27,7 +27,7 @@ class MTL_Model(nn.Module):
         """
         x = self.common(x)
         if task_id is not None:
-            return self.task_specific[task_id](x, *args, **kwargs)
+            return self.task_specific[task_id](x, *args, **kwargs) if task_id < len(self.task_specific) else None
         return [
             task_model(x, *args, **kwargs)
             for task_model in self.task_specific
@@ -57,3 +57,6 @@ class MTL_Model(nn.Module):
     def post_process_predictions(self, *args, **kwargs):
         assert len(self.task_specific) == 1
         self.task_specific[0].post_process_predictions(*args, **kwargs)
+
+    def get_shared_parameters(self):
+        return self.common.parameters()

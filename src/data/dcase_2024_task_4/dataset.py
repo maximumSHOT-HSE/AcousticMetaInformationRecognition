@@ -10,6 +10,7 @@ from pandarallel import pandarallel
 pandarallel.initialize(progress_bar=True, nb_workers=8)
 from omegaconf import OmegaConf
 from torch.utils.data import WeightedRandomSampler
+import torch.nn.functional as F
 
 
 class DCASE2024Task4PartDataset(Dataset):
@@ -53,6 +54,10 @@ class DCASE2024Task4PartDataset(Dataset):
             if "embeddings_dir" in sub_part and sub_part.embeddings_dir is not None:
                 embeddings_root = os.path.join(self.root, sub_part.embeddings_dir)
 
+            pseudo_labels_root = None
+            if "pseudo_labels" in sub_part and sub_part.pseudo_labels is not None:
+                pseudo_labels_root = os.path.join(self.root, sub_part.pseudo_labels)
+
             self.sub_parts.append({
                 "meta_info_tsv_path": meta_info_tsv_path,
                 "df": df,
@@ -60,7 +65,8 @@ class DCASE2024Task4PartDataset(Dataset):
                 "filename_to_rows": filename_to_rows,
                 "audio_root": audio_root,
                 "mel_specs_root": mel_specs_root,
-                "embeddings_root": embeddings_root
+                "embeddings_root": embeddings_root,
+                "pseudo_labels_root": pseudo_labels_root,
             })
 
         self.label_name_to_id = label_name_to_id
@@ -124,6 +130,15 @@ class DCASE2024Task4PartDataset(Dataset):
                 label[label_id, ql: qr + 1] = 1
         elif self.type == "unlabel":
             label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, T]
+        elif self.type == "pseudo_strong":
+            pseudo_labels_full_path = os.path.join(self.sub_parts[sub_part_id]["pseudo_labels_root"], any_row["pseudo_strong_logits"])  # [T2, n_labels]
+            pseudo_labels = torch.tensor(torch.load(pseudo_labels_full_path)).to(mel_spec)  # [T, n_labels]
+            pseudo_labels = torch.transpose(pseudo_labels, 0, 1)  # [n_labels, T2]
+            pseudo_labels = pseudo_labels.unsqueeze(dim=0)  # [1, n_labels, T2]
+            pseudo_labels = F.interpolate(pseudo_labels, out_frames)  # [1, n_labels, T]
+            pseudo_labels = pseudo_labels.squeeze(dim=0)  # [n_labels, T]
+            pseudo_labels = F.sigmoid(pseudo_labels)
+            label = pseudo_labels
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
@@ -132,6 +147,7 @@ class DCASE2024Task4PartDataset(Dataset):
             "label": (label, 1),                # [n_labels, T] or [n_labels, 1],
             "out_frames": (out_frames, 0),
             "part_id": (self.part_id, 0),
+            "filename": (os.path.abspath(filename), 2)
         }
         
         if "emb_filename" in any_row:

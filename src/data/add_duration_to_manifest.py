@@ -24,8 +24,11 @@ def parse_args():
 
 def main(args):
     df = pd.read_csv(args.src_manifest_tsv_path, sep="\t")
+    print("before:", len(df))
+    df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(args.src_wavs_dir_path, x["filename"])), axis=1)]
     df["duration"] = df.filename.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(args.src_wavs_dir_path, x)))
     df.to_csv(args.src_manifest_tsv_path, sep="\t", index=False)
+    print("after:", len(df))
 
 
 if __name__ == "__main__":

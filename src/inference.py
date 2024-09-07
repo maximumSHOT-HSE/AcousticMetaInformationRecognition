@@ -34,7 +34,7 @@ def main(args):
     
     cfg.model["exp_dir"] = inference_dir
     model = load_class_by_config(cfg.model)
-    model = model.half()
+    # model = model.half()
 
     trainer = pl.Trainer(**cfg.trainer)
     predictions = trainer.predict(

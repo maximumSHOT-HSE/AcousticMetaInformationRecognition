@@ -49,7 +49,6 @@ def calculate_number_of_parameters(model: nn.Module) -> int:
 
 def load_state_dict(model, ckpt_path, prefix: str = ""):
     new_state_dict = model.state_dict()
-    print(new_state_dict.keys())
     for k, v in torch.load(ckpt_path, map_location="cuda" if torch.cuda.is_available() else "cpu")["state_dict"].items():
         if k.startswith(prefix):
             nk = k[len(prefix):]

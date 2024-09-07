@@ -15,6 +15,7 @@ from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_sc
 from src.data.concat_batch_sampler import ConcatDatasetBatchSampler
 from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
 from collections import defaultdict
+from src.losses.weighted_losses import NashMTL
 
 
 class MTL(pl.LightningModule):
@@ -37,7 +38,7 @@ class MTL(pl.LightningModule):
         
         self.teacher_net = deepcopy(self.net)
         self.weight_scheduler = load_class_by_args(self.cfg.weight_scheduler)
-        
+
         self.distillation_model = None
         if "distillation_model" in cfg:
             self.distillation_model = load_class_by_args(cfg.distillation_model.net)
@@ -96,7 +97,8 @@ class MTL(pl.LightningModule):
         dataset_ids = list(range(len(self.train_dataloader().dataset.datasets)))
 
         losses = []
-        distillation_losses = []
+        cross_mean_teacher_losses = []
+        
         for dataset_id in dataset_ids:
             input_data = self.net.prepare_input_data(
                 task_id=dataset_id,
@@ -104,10 +106,10 @@ class MTL(pl.LightningModule):
                     c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
                     for c, xs in batch.items()
                 }
-            )
+            )  # TODO: add input data preparation for distillation model
             if input_data is not None:
                 student_model_output = self.net(task_id=dataset_id, **input_data)
-                
+
                 with torch.no_grad():
                     teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
                     distillation_model_output = self.distillation_model(task_id=dataset_id, **input_data) if self.distillation_model is not None else None
@@ -142,32 +144,64 @@ class MTL(pl.LightningModule):
                         student_model_output=student_model_output,
                         teacher_model_output=teacher_model_output
                     )
-                    distillation_losses.append(distillation_loss)
+                    cross_mean_teacher_losses.append(distillation_loss)
 
         if self.cfg.task_mix.type == "hard":
             task_id = np.random.choice(a=dataset_ids, p=self.cfg.task_mix.probs)
             supervised_loss = losses[task_id]
         elif self.cfg.task_mix.type == "choose":
             supervised_loss = losses[self.cfg.task_mix.task_id]
-        else:
+        elif self.cfg.task_mix.type == "soft":
             supervised_loss = sum(loss_value * coef for loss_value, coef in zip(losses, self.cfg.task_mix.probs))
-        
-        self_supervised_loss = sum(distillation_losses)
-        
-        weight = 0
-        if "cross_mean_teacher" in self.cfg:
-            weight = self.weight_scheduler._get_lr() * self.cfg.cross_mean_teacher.max_weight
+        elif self.cfg.task_mix.type == "nash":
+            nash_mtl = NashMTL(n_tasks=len(losses), device=losses[0].device)
+            supervised_loss, _ = nash_mtl.get_weighted_loss(
+                losses=losses,
+                shared_parameters=list(self.net.get_shared_parameters())
+            )
+        else:
+            raise ValueError(f"Unrecognized task mixing: {self.cfg.task_mix.type}")
 
-        total_loss = supervised_loss + self_supervised_loss * weight
+        cross_mean_teacher_loss = sum(cross_mean_teacher_losses)
         
+        cross_mean_teacher_weight = 0
+        if "cross_mean_teacher" in self.cfg:
+            cross_mean_teacher_weight = self.weight_scheduler._get_lr() * self.cfg.cross_mean_teacher.max_weight
+
+        total_loss = supervised_loss + cross_mean_teacher_loss * cross_mean_teacher_weight
+        
+        if "cross_distillation" in self.cfg:
+            cross_distillation_loss = 0
+            for edge in self.cfg.cross_distillation.edges:
+                input_data = self.net.prepare_input_data(
+                    task_id=edge.net_task_id,
+                    batch={
+                        c: [x for x, i in zip(xs, batch["dataset_id"]) if i == edge.data_task_id]
+                        for c, xs in batch.items()
+                    }
+                )
+                student_model_output = self.net(task_id=edge.net_task_id, **input_data)
+                with torch.no_grad():
+                    cross_distillation_model_output = self.distillation_model(
+                        task_id=edge.distillation_model_task_id, **input_data)
+                cross_distillation_loss += self.net.calculate_distillation_loss(
+                    task_id=edge.net_task_id,
+                    student_model_output=student_model_output,
+                    teacher_model_output=cross_distillation_model_output
+                ) * edge.weight
+
+            total_loss += cross_distillation_loss
+            self.log("train/cross_distillation_loss", cross_distillation_loss)
+
+
         self.log("train/supervised_loss", supervised_loss)
-        self.log("train/self_supervised_loss", self_supervised_loss)
-        self.log("train/weight", weight)
+        self.log("train/self_supervised_loss", cross_mean_teacher_loss)
+        self.log("train/weight", cross_mean_teacher_weight)
         self.log("train/total_loss", total_loss)
         self.log("train/weight_scheduler_lr", self.weight_scheduler._get_lr())
         for i, loss_value in enumerate(losses):
             self.log(f"train/loss_{i}", loss_value)
-        
+
         return total_loss
 
     def lr_scheduler_step(self, *args, **kwargs):

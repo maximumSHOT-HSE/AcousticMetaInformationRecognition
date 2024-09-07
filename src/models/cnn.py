@@ -143,7 +143,8 @@ class CNNClassifier(nn.Module):
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
         freeze: bool = False,
-        augs: dict = {}
+        augs: dict = {},
+        normalization: str = "batch"
     ):
         super().__init__()
         
@@ -158,7 +159,7 @@ class CNNClassifier(nn.Module):
             kernel_size=kernel_size,
             nb_filters=channels[1:],
             pooling=avg_kernel_size,
-            normalization="batch"
+            normalization=normalization
         )
 
         self.attn_fc = nn.Sequential(nn.Linear(channels[-1], channels[-1]), nn.Softmax(dim=1))  # 1 is the time axis
@@ -248,12 +249,9 @@ class CNNClassifier(nn.Module):
             return torch.tensor(0.0)
         if distillation_model_output is None:
             mask_labeled = label >= 0
-            # print(mask_labeled.float().mean())
             loss = F.cross_entropy(student_model_output[mask_labeled], label[mask_labeled])
-            # print("DEBUG", student_model_output.shape)
-            self_supervised_loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(teacher_model_output, dim=1))
-            # print("DEBUG", self_supervised_loss)
-            loss += self_supervised_loss * weight
+            mean_teacher_loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(teacher_model_output, dim=1))
+            loss += mean_teacher_loss * weight
             return loss
         else:
             loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(distillation_model_output, dim=1)) * distillation_weight

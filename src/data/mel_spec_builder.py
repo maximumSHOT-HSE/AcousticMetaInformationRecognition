@@ -12,7 +12,7 @@ class MelSpecBuilder:
         self.sr = sr
         self.mel_spec_fn = load_class_by_args(mel_spec_fn)
         self.aug = aug
-        
+
     def build_mel_spec(self, wav_path):
         sig, _ = librosa.load(wav_path, sr=self.sr)
         sig = torch.tensor(sig)
