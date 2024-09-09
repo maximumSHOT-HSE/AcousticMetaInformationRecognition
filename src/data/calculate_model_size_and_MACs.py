@@ -25,8 +25,9 @@ def parse_args():
 def main(args):
     cfg = OmegaConf.load(args.train_config_path)
     model = load_class_by_args(cfg.model.net)
+    model.task_specific = nn.ModuleList([model.task_specific[1]])
+    print(model)
     nessi.get_model_size(model, "torch", (1, 1, 101, 128))
-    # nessi.get_model_size(model, "torch", (1, 1, 256, 63))
 
 
 if __name__ == "__main__":

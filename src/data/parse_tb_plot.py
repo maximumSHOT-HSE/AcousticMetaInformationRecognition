@@ -13,6 +13,7 @@ def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tf-events-paths", type=str, required=True, nargs="+")
     parser.add_argument("--exp-names", type=str, required=True, nargs="+")
+    parser.add_argument("--save-png-path", type=str, required=True)
     return parser
 
 
@@ -56,10 +57,15 @@ def get_pareto_front(xs, ys):
     new_xs = []
     new_ys = []
     
-    for x, y in zip(xs, ys):
+    for i, (x, y) in enumerate(zip(xs, ys)):
         ok = 1
-        for x2, y2 in zip(xs, ys):
-            if x < x2 and y < y2:
+        for j, (x2, y2) in enumerate(zip(xs, ys)):
+            if i == j:
+                continue
+            if (x <= x2 and y < y2) or (x < x2 and y <= y2):
+                ok = 0
+                break
+            if x == x2 and y == y2 and j < i:
                 ok = 0
                 break
         if ok:
@@ -74,31 +80,58 @@ def get_pareto_front(xs, ys):
 
 def main(args):
     
+    plt.figure(figsize=(10, 10))
+    plt.xticks(np.linspace(0, 1, 21))
+    plt.yticks(np.linspace(0, 1, 21))
+    
     x_metric_name = "val/ds_id_1.f_measure.real"
     y_metric_name = "val/ds_id_0.tot_accuracy_score"
     
     for tf_events_path, exp_name in zip(args.tf_events_paths, args.exp_names):
+        # if exp_name.endswith("64_128"):
+        #     continue
     
         event_acc = EventAccumulator(tf_events_path)
         event_acc.Reload()
         
-        x_events = list(sorted(event_acc.Scalars(x_metric_name), key=lambda e: e.step))
         y_events = list(sorted(event_acc.Scalars(y_metric_name), key=lambda e: e.step))
+        try:
+            x_events = list(sorted(event_acc.Scalars(x_metric_name), key=lambda e: e.step))
+        except:
+            x_events = None
         
-        assert [e.step for e in x_events] == [e.step for e in y_events]
+        assert x_events is None or [e.step for e in x_events] == [e.step for e in y_events]
         
-        xs = [e.value for e in x_events]
+        xs = [e.value for e in x_events] if x_events is not None else [0 for _ in y_events]
         ys = [e.value for e in y_events]
         
-        xs, ys = get_pareto_front(xs, ys)
+        xs = [round(x, 3) for x in xs]
+        ys = [round(y, 3) for y in ys]
         
+        xs = [(x if x > 0.2 else 0) for x in xs]
+        ys = [(y if y > 0.2 else 0) for y in ys]
+        
+        if len(xs) == 0:
+            continue
+        
+        xs, ys = get_pareto_front(xs, ys)
+
+        plt.scatter(xs, ys, s=100, marker="x")
         plt.plot(xs, ys, label=exp_name)
+        
+        print(exp_name)
+        for x, y in zip(xs, ys):
+            print("\t", x, y)
+    
+    plt.plot([0.604], [0], label="sota-sed")
+    plt.scatter([0.604], [0], s=100, marker="x")
     
     plt.xlabel(x_metric_name)
     plt.ylabel(y_metric_name)
-    plt.legend()
+    plt.legend(loc="lower left")
     plt.tight_layout()
-    plt.savefig("tmp.png")
+    plt.grid(True)
+    plt.savefig(args.save_png_path)
 
 
 if __name__ == "__main__":
