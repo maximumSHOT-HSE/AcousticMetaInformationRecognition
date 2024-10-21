@@ -13,6 +13,7 @@ def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tf-events-paths", type=str, required=True, nargs="+")
     parser.add_argument("--exp-names", type=str, required=True, nargs="+")
+    parser.add_argument("--colors", type=str, required=True, nargs="+")
     parser.add_argument("--save-png-path", type=str, required=True)
     return parser
 
@@ -80,14 +81,15 @@ def get_pareto_front(xs, ys):
 
 def main(args):
     
-    plt.figure(figsize=(10, 10))
-    plt.xticks(np.linspace(0, 1, 21))
-    plt.yticks(np.linspace(0, 1, 21))
+    plt.figure(figsize=(5, 5))
     
     x_metric_name = "val/ds_id_1.f_measure.real"
     y_metric_name = "val/ds_id_0.tot_accuracy_score"
     
-    for tf_events_path, exp_name in zip(args.tf_events_paths, args.exp_names):
+    all_xs = []
+    all_ys = []
+    
+    for tf_events_path, exp_name, color in zip(args.tf_events_paths, args.exp_names, args.colors):
         # if exp_name.endswith("64_128"):
         #     continue
     
@@ -116,18 +118,29 @@ def main(args):
         
         xs, ys = get_pareto_front(xs, ys)
 
-        plt.scatter(xs, ys, s=100, marker="x")
-        plt.plot(xs, ys, label=exp_name)
+        assert len(xs) > 0
+
+        all_xs += xs
+        all_ys += ys
+
+        plt.scatter(xs, ys, s=100, marker="x", c=color)
+        plt.plot(xs, ys, label=exp_name, c=color)
         
         print(exp_name)
         for x, y in zip(xs, ys):
-            print("\t", x, y)
+            print("\t", x, y, round(0.477 - x, 3), round(0.563 - y, 3), round(0.482 - x, 3))
     
-    plt.plot([0.604], [0], label="sota-sed")
-    plt.scatter([0.604], [0], s=100, marker="x")
+    # plt.scatter([0.604], [0], s=100, marker="x", label="")
+    # plt.plot([0.604], [0], label="sota-sed")
     
-    plt.xlabel(x_metric_name)
-    plt.ylabel(y_metric_name)
+    all_xs += [0.604]
+    all_ys += [0]
+    
+    # all_xs = list(sorted(set(all_xs)))
+    # all_ys = list(sorted(set(all_ys)))
+    
+    plt.xlabel("SED EVENT BASED F1-SCORE")
+    plt.ylabel("ASC F1-SCORE")
     plt.legend(loc="lower left")
     plt.tight_layout()
     plt.grid(True)
