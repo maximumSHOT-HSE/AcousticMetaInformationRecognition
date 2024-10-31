@@ -89,7 +89,7 @@ class CRNN(nn.Module):
         return strong_pred, weak_pred
 
     def take_log(self, mels):
-        return (mels + 1e-5).log() / 10
+        return (mels + 1e-5).log()
     
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mel_spec"]) == 0:
