@@ -10,6 +10,7 @@ from torchaudio.transforms import AmplitudeToDB
 from collections import defaultdict
 import os
 import pandas as pd
+import json
 
 
 class GLU(nn.Module):
@@ -198,16 +199,6 @@ class CNNClassifier(nn.Module):
 
     def take_log(self, mels):
        return (mels + 1e-5).log()
-    
-    # def take_log(self, mels):
-    #     # mels: [batch_size, n_mels, T]
-    #     log_mel_spec = (mels + 1e-5).log()
-    #     return log_mel_spec / 10
-    #     # min_log_mel = torch.amin(log_mel_spec, dim=[-1, -2], keepdim=True)
-    #     # max_log_mel = torch.amax(log_mel_spec, dim=[-1, -2], keepdim=True)
-    #     # log_mel_spec = (log_mel_spec - min_log_mel) / (max_log_mel - min_log_mel + 1e-9)
-    #     # log_mel_spec = log_mel_spec * 2 - 1
-    #     # return log_mel_spec
 
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mel_spec"]) == 0:
@@ -289,21 +280,10 @@ class CNNClassifier(nn.Module):
         return logs
 
     def predict(self, model_output, batch, *args, **kwargs):
-        weak_pred_logits = model_output                       # [batch_size, n_labels]
-        weak_pred_probs = F.softmax(weak_pred_logits, dim=1)  # [batch_size, n_labels]
-        return {
-            "pred_probs": weak_pred_probs.cpu(),
-            "filename": batch["filename"]
-        }
+        return self.validate(model_output=model_output, batch=batch, *args, **kwargs)
 
-    def post_process_predictions(self, predictions, inference_dir, labels, *args, **kwargs):
-        predictions_dict = defaultdict(list)
-
-        for batch_pred in predictions:
-            for pred_prob, filename in zip(batch_pred["pred_probs"], batch_pred["filename"]):
-                predictions_dict["filename"].append(filename)
-                for i, label in enumerate(labels):
-                    predictions_dict[label].append(pred_prob[i].item())
-                    
-        save_inference_tsv_path = os.path.join(inference_dir, "predictions.tsv")
-        pd.DataFrame.from_dict(predictions_dict).to_csv(save_inference_tsv_path, sep="\t", index=False)
+    def post_process_predictions(self, dataset_id, dataset, predictions, inference_dir, *args, **kwargs):
+        metrics = self.collect_validation_metrics(predictions, dataset)
+        metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
+        with open(metrics_path, "w") as fd:
+            json.dump(metrics, fd, indent=2)

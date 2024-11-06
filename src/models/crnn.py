@@ -11,6 +11,7 @@ import numpy as np
 import sed_scores_eval
 from sed_scores_eval import collar_based, intersection_based
 from src.data.augs import mixup
+import json
 
 
 class CRNN(nn.Module):
@@ -90,7 +91,7 @@ class CRNN(nn.Module):
 
     def take_log(self, mels):
         return (mels + 1e-5).log()
-    
+
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mel_spec"]) == 0:
             return
@@ -219,6 +220,7 @@ class CRNN(nn.Module):
 
     def collect_validation_metrics(self, val_steps, dataset):
         val_datasets_list = dataset.get_parts_datasets_list()
+        
         val_datasets_part_names = dataset.get_parts_names()
         logs = {}
         
@@ -310,3 +312,12 @@ class CRNN(nn.Module):
                         if metric_name in metric_value:
                             logs[f"{metric_name}.{label}.{part_name}"] = metric_value[metric_name]
         return logs
+
+    def predict(self, model_output, batch, *args, **kwargs):
+        return self.validate(model_output=model_output, batch=batch, *args, **kwargs)
+
+    def post_process_predictions(self, dataset_id, dataset, predictions, inference_dir, *args, **kwargs):
+        metrics = self.collect_validation_metrics(predictions, dataset)
+        metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
+        with open(metrics_path, "w") as fd:
+            json.dump(metrics, fd, indent=2)

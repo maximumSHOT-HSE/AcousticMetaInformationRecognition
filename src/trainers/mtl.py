@@ -251,7 +251,7 @@ class MTL(pl.LightningModule):
 
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
         dataset_ids = set(torch.stack(batch["dataset_id"]).reshape(-1).tolist())
-        assert len(dataset_ids) == 1
+        result = {}
         with torch.no_grad():
             for dataset_id in dataset_ids:
                 input_data = self.teacher_net.prepare_input_data(
@@ -263,7 +263,7 @@ class MTL(pl.LightningModule):
                 )
                 teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
                 # student_model_output = self.net(task_id=dataset_id, **input_data)
-                model_results = self.teacher_net.predict(
+                result[dataset_id] = self.teacher_net.predict(
                     task_id=dataset_id,
                     model_output=teacher_model_output,
                     # model_output=student_model_output,
@@ -273,7 +273,8 @@ class MTL(pl.LightningModule):
                         for c, xs in batch.items()
                     }
                 )
-                return model_results
+
+        return result
 
     def train_dataloader(self):
         return self.train_dl
@@ -282,5 +283,5 @@ class MTL(pl.LightningModule):
         return self.val_dl
 
     def post_process_predictions(self, *args, **kwargs):
-        assert len(self.val_dataloader().dataset.datasets) == 1
-        self.teacher_net.post_process_predictions(labels=self.val_dataloader().dataset.datasets[0].get_labels(), *args, **kwargs)
+        # assert len(self.val_dataloader().dataset.datasets) == 1
+        self.teacher_net.post_process_predictions(datasets=self.val_dataloader().dataset.datasets, *args, **kwargs)

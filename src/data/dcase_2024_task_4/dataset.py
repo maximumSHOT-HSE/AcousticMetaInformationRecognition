@@ -42,8 +42,9 @@ class DCASE2024Task4PartDataset(Dataset):
             df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)
             df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
 
-            filenames = list(sorted(filter(lambda f: os.path.exists(os.path.join(self.root, sub_part.audio_dir, f)), set(df["filename"]))))
-            
+            filenames = list(map(lambda f: os.path.join(self.root, sub_part.audio_dir, f), set(df["filename"])))
+            filenames = list(sorted(filter(lambda f: os.path.exists(f), filenames)))
+
             print(f"Found {len(filenames)} in sub_part: {sub_part}, df size = {len(df)}", flush=True)
 
             filename_to_rows = defaultdict(list)
@@ -88,7 +89,7 @@ class DCASE2024Task4PartDataset(Dataset):
 
     def get_meta_info(self, idx):
         sub_part_id, idx = self.get_sub_part_id(idx)
-        filename = self.sub_parts[sub_part_id]["filenames"][idx]
+        filename = os.path.basename(self.sub_parts[sub_part_id]["filenames"][idx])
         return self.sub_parts[sub_part_id]["filename_to_rows"][filename]
 
     def __len__(self):
@@ -96,7 +97,8 @@ class DCASE2024Task4PartDataset(Dataset):
 
     def __getitem__(self, idx):
         sub_part_id, idx = self.get_sub_part_id(idx)
-        filename = self.sub_parts[sub_part_id]["filenames"][idx]
+        abs_filename = self.sub_parts[sub_part_id]["filenames"][idx]
+        filename = os.path.basename(abs_filename)
 
         any_row = self.sub_parts[sub_part_id]["filename_to_rows"][filename][0]
 
@@ -147,7 +149,7 @@ class DCASE2024Task4PartDataset(Dataset):
             "label": (label, 1),                # [n_labels, T] or [n_labels, 1],
             "out_frames": (out_frames, 0),
             "part_id": (self.part_id, 0),
-            "filename": (os.path.abspath(filename), 2)
+            "filename": (abs_filename, 2)
         }
         
         if "emb_filename" in any_row:
