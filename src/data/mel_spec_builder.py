@@ -32,3 +32,13 @@ class MelSpecBuilder:
             mel_spec = TimeMasking(time_mask_param=time_mask_param)(mel_spec)
         
         return mel_spec
+
+    def add_white_noise(self, mel_spec, alpha: float = 0.1, clip: list = [-5, 5]):
+        noise = torch.randn_like(mel_spec)
+        noise -= noise.mean()
+        noise /= noise.std()
+        
+        noise = noise * (mel_spec + 1e-5).log().std() + (mel_spec + 1e-5).log().mean()
+        noise = noise.clip(*clip).exp()
+        
+        return mel_spec * (1 - alpha) + noise * alpha

@@ -21,7 +21,8 @@ class DCASE2024Task1Dataset(Dataset):
         features_extractor,
         dataset_id,
         data_config_path,
-        is_validation_set: bool = False
+        is_validation_set: bool = False,
+        white_noise: dict = None
     ):
         super().__init__()
         self.root = os.environ["ASC_DATA_ROOT_DIR"]
@@ -52,6 +53,7 @@ class DCASE2024Task1Dataset(Dataset):
         
         self.label_name_to_id = {lbl: i for i, lbl in enumerate(self.cfg.label_ids)}
         self.is_validation_set = is_validation_set
+        self.white_noise = white_noise
 
     def get_labels(self):
         return self.cfg.label_ids
@@ -82,6 +84,9 @@ class DCASE2024Task1Dataset(Dataset):
         
         if not self.is_validation_set:
             mel_spec = self.features_extractor.apply_aug(mel_spec)
+
+            if self.white_noise is not None:
+                mel_spec = self.features_extractor.add_white_noise(mel_spec, **self.white_noise)
 
         label = torch.tensor([self.label_name_to_id.get(row["scene_label"] if "scene_label" in row else "", -1)]) \
             .to(mel_spec.device).long()
