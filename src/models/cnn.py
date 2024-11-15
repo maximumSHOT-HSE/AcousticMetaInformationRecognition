@@ -261,7 +261,8 @@ class CNNClassifier(nn.Module):
         return {
             "labels": label.detach().cpu().reshape(-1),
             "preds": preds.detach().cpu().reshape(-1),
-            "losses": samples_loss.detach().cpu().reshape(-1)
+            "losses": samples_loss.detach().cpu().reshape(-1),
+            "weak_pred_logits": weak_pred_logits.detach().cpu()
         }
     
     def collect_validation_metrics(self, val_steps, *args, **kwargs):
@@ -280,10 +281,26 @@ class CNNClassifier(nn.Module):
         return logs
 
     def predict(self, model_output, batch, *args, **kwargs):
-        return self.validate(model_output=model_output, batch=batch, *args, **kwargs)
+        result = self.validate(model_output=model_output, batch=batch, *args, **kwargs)
+        result["filename"] = batch["filename"]
+        return result
 
     def post_process_predictions(self, dataset_id, dataset, predictions, inference_dir, *args, **kwargs):
         metrics = self.collect_validation_metrics(predictions, dataset)
         metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
         with open(metrics_path, "w") as fd:
             json.dump(metrics, fd, indent=2)
+
+        predictions_tsv_path = os.path.join(inference_dir, f"predictions.{dataset_id}.tsv")
+        data = defaultdict(list)
+        for i, pred_batch in enumerate(predictions):
+            if i == 0:
+                print(pred_batch)
+                
+            data["filename"] += pred_batch["filename"]
+            data["labels"] += pred_batch["labels"].tolist()
+            data["weak_pred_logits"] += pred_batch["weak_pred_logits"].tolist()
+        
+        df = pd.DataFrame.from_dict(data)
+        print(df)
+        df.to_csv(predictions_tsv_path, sep="\t", index=False)

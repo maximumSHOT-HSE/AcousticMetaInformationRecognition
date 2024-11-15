@@ -9,6 +9,7 @@ from hear21passt.base import get_model_passt
 from collections import defaultdict
 import pandas as pd
 import os
+import json
 
 
 class PaSST(nn.Module):
@@ -74,7 +75,8 @@ class PaSST(nn.Module):
         return {
             "labels": label.detach().cpu().reshape(-1),
             "preds": preds.detach().cpu().reshape(-1),
-            "losses": samples_loss.detach().cpu().reshape(-1)
+            "losses": samples_loss.detach().cpu().reshape(-1),
+            "weak_pred_logits": weak_pred_logits.detach().cpu()
         }
 
     def collect_validation_metrics(self, val_steps, *args, **kwargs):
@@ -93,23 +95,29 @@ class PaSST(nn.Module):
         return logs
     
     def predict(self, model_output, batch, *args, **kwargs):
-        weak_pred_logits = model_output                       # [batch_size, n_labels]
-        return {
-            "pred_logits": weak_pred_logits.cpu(),
-            "filename": batch["filename"]
-        }
-    
-    def post_process_predictions(self, predictions, inference_dir, labels, *args, **kwargs):
-        predictions_dict = defaultdict(list)
+        result = self.validate(model_output=model_output, batch=batch, *args, **kwargs)
+        result["filename"] = batch["filename"]
+        return result
 
-        for batch_pred in predictions:
-            for pred_logits, filename in zip(batch_pred["pred_logits"], batch_pred["filename"]):
-                predictions_dict["filename"].append(filename)
-                for i, label in enumerate(labels):
-                    predictions_dict[label].append(pred_logits[i].item())
-                    
-        save_inference_tsv_path = os.path.join(inference_dir, "predictions.tsv")
-        pd.DataFrame.from_dict(predictions_dict).to_csv(save_inference_tsv_path, sep="\t", index=False)
+    def post_process_predictions(self, dataset_id, dataset, predictions, inference_dir, *args, **kwargs):
+        metrics = self.collect_validation_metrics(predictions, dataset)
+        metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
+        with open(metrics_path, "w") as fd:
+            json.dump(metrics, fd, indent=2)
+
+        predictions_tsv_path = os.path.join(inference_dir, f"predictions.{dataset_id}.tsv")
+        data = defaultdict(list)
+        for i, pred_batch in enumerate(predictions):
+            if i == 0:
+                print(pred_batch)
+                
+            data["filename"] += pred_batch["filename"]
+            data["labels"] += pred_batch["labels"].tolist()
+            data["weak_pred_logits"] += pred_batch["weak_pred_logits"].tolist()
+        
+        df = pd.DataFrame.from_dict(data)
+        print(df)
+        df.to_csv(predictions_tsv_path, sep="\t", index=False)
 
 
 if __name__ == "__main__":

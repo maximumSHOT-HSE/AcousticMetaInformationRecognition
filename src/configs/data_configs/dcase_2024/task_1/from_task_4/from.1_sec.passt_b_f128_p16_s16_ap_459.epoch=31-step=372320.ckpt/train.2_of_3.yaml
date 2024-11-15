@@ -1,0 +1,16 @@
+label_ids:
+  - airport
+  - bus
+  - metro
+  - metro_station
+  - park
+  - public_square
+  - shopping_mall
+  - street_pedestrian
+  - street_traffic
+  - tram
+
+parts:
+  - audio_dir:      ../task_4/desed_v3/out/audio/train/unlabel_in_domain.1_sec/
+    mel_specs_dir:  ../task_4/desed_v3/out/mel_specs/train/unlabel_in_domain.1_sec/
+    meta:           dcase_2024_task_1_data/meta/train.1_sec.from_task4.from_passt_b_f128_p16_s16_ap_459.epoch_31.with_logits_entropy.2_of_3.features.tsv

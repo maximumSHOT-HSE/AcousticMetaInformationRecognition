@@ -57,7 +57,11 @@ class MTL_Model(nn.Module):
     def post_process_predictions(self, predictions: list, datasets: list, *args, **kwargs):
         assert len(self.task_specific) == len(datasets)
         for i, (head, dataset) in enumerate(zip(self.task_specific, datasets)):
-            head.post_process_predictions(dataset_id=i, dataset=dataset, predictions=[p.get(i) for p in predictions if i in p], *args, **kwargs)
+            head.post_process_predictions(
+                dataset_id=i,
+                dataset=dataset,
+                predictions=[p.get(i) for p in predictions if i in p], *args, **kwargs
+            )
 
     def get_shared_parameters(self):
         return self.common.parameters()
