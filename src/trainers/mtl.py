@@ -127,6 +127,24 @@ class MTL(pl.LightningModule):
                     weight=self.weight_scheduler._get_lr(),
                     distillation_weight=self.weight_scheduler._get_lr() * (self.cfg.distillation_model.max_weight if self.distillation_model is not None else 0)
                 )
+                
+                if model_loss is None:
+                    debug_dir = "/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/debug"
+                    print(f"DEBUG NAN CALC LOSS: {input_data['filename']}", flush=True)
+                    import pickle
+                    import os
+                    input_path = os.path.join(debug_dir, "input.pkl")
+                    output_path = os.path.join(debug_dir, "output.pkl")
+                    model_path = os.path.join(debug_dir, "model.pkl")
+                    with open(input_path, "wb") as fd:
+                        pickle.dump(input_data, fd)
+                    with open(output_path, "wb") as fd:
+                        pickle.dump(student_model_output, fd)
+                    with open(model_path, "wb") as fd:
+                        pickle.dump(self, fd)
+
+                    print("OK", flush=True)
+                    exit(0)
             else:
                 model_loss = torch.tensor(0.0)
 

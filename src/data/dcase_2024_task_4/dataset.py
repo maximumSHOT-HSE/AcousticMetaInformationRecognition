@@ -11,6 +11,7 @@ pandarallel.initialize(progress_bar=True, nb_workers=8)
 from omegaconf import OmegaConf
 from torch.utils.data import WeightedRandomSampler
 import torch.nn.functional as F
+import torchaudio
 
 
 class DCASE2024Task4PartDataset(Dataset):
@@ -22,7 +23,9 @@ class DCASE2024Task4PartDataset(Dataset):
         out_n_frames_scale: int,
         features_extractor,
         part_id: int = None,
-        is_validation_set: bool = False
+        is_validation_set: bool = False,
+        features_type: str = "mel_spec",  # mel_spec | wav
+        sr: int = 16_000
     ):
         super().__init__()
 
@@ -80,6 +83,8 @@ class DCASE2024Task4PartDataset(Dataset):
         self.features_extractor = features_extractor
         self.part_id = part_id
         self.is_validation_set = is_validation_set
+        self.features_type = features_type
+        self.sr = sr
 
     def get_sub_part_id(self, idx):
         for i, sub_part in enumerate(self.sub_parts):
@@ -102,26 +107,36 @@ class DCASE2024Task4PartDataset(Dataset):
 
         any_row = self.sub_parts[sub_part_id]["filename_to_rows"][filename][0]
 
-        # wav_full_path = os.path.join(self.sub_parts[sub_part_id]["audio_root"], filename)
-        # mel_spec, duration = self.features_extractor.build_mel_spec(wav_full_path)  # [n_mels, T]
-        
-        mel_spec_full_path = os.path.join(self.sub_parts[sub_part_id]["mel_specs_root"], any_row["features_filename"])
-        mel_spec = torch.load(mel_spec_full_path)
-        if not self.is_validation_set:
-            mel_spec = self.features_extractor.apply_aug(mel_spec)
+        if self.features_type == "mel_spec":
+            features_full_path = os.path.join(self.sub_parts[sub_part_id]["mel_specs_root"], any_row["features_filename"])
+            features = torch.load(features_full_path)  # [n_mels, T]
+            if not self.is_validation_set:
+                features = self.features_extractor.apply_aug(features)
+        elif self.features_type == "wav":
+            features_full_path = os.path.join(self.sub_parts[sub_part_id]["audio_root"], any_row["filename"])
+            features, orig_sr = torchaudio.load(features_full_path)  # [n_channels, T]
+            features = torchaudio.functional.resample(features, orig_freq=orig_sr, new_freq=self.sr)  # [n_channels, T]
+            
+            min_value = features.min()
+            max_value = features.max()
+            features = (features - min_value) / (max_value - min_value)
+            features = features * 2 - 1
+            
+            features = features[0].unsqueeze(dim=0)  # [1, T]
+        else:
+            raise Exception(f"Unrecofnized features type: {self.features_type}")
 
-        mel_spec_len = mel_spec.shape[1]
-
-        out_frames = int(np.round(mel_spec_len / self.out_n_frames_scale))
+        features_len = features.shape[1]
+        out_frames = int(np.round(features_len / self.out_n_frames_scale))
 
         if self.type == "weak":
-            label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, 1]
+            label = torch.zeros(self.n_labels, out_frames).to(features.device).long()  # [n_labels, 1]
             assert len(self.sub_parts[sub_part_id]["filename_to_rows"][filename]) == 1
             for label_name in any_row["event_labels"].split(","):
                 label_id = self.label_name_to_id[label_name]
                 label[label_id, :] = 1
         elif self.type == "strong":
-            label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, T]
+            label = torch.zeros(self.n_labels, out_frames).to(features.device).long()  # [n_labels, T]
             for row in self.sub_parts[sub_part_id]["filename_to_rows"][filename]:
                 label_id = self.label_name_to_id.get(row["event_label"], None)
                 if label_id is None:
@@ -131,10 +146,10 @@ class DCASE2024Task4PartDataset(Dataset):
                 assert 0 <= ql <= qr < out_frames
                 label[label_id, ql: qr + 1] = 1
         elif self.type == "unlabel":
-            label = torch.zeros(self.n_labels, out_frames).to(mel_spec.device).long()  # [n_labels, T]
+            label = torch.zeros(self.n_labels, out_frames).to(features.device).long()  # [n_labels, T]
         elif self.type == "pseudo_strong":
             pseudo_labels_full_path = os.path.join(self.sub_parts[sub_part_id]["pseudo_labels_root"], any_row["pseudo_strong_logits"])  # [T2, n_labels]
-            pseudo_labels = torch.tensor(torch.load(pseudo_labels_full_path)).to(mel_spec)  # [T, n_labels]
+            pseudo_labels = torch.tensor(torch.load(pseudo_labels_full_path)).to(features)  # [T, n_labels]
             pseudo_labels = torch.transpose(pseudo_labels, 0, 1)  # [n_labels, T2]
             pseudo_labels = pseudo_labels.unsqueeze(dim=0)  # [1, n_labels, T2]
             pseudo_labels = F.interpolate(pseudo_labels, out_frames)  # [1, n_labels, T]
@@ -145,7 +160,7 @@ class DCASE2024Task4PartDataset(Dataset):
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
         output = {
-            "mel_spec": (mel_spec, 1),          # [n_mels, T]
+            self.features_type: (features, 1),          # [n_mels, T]
             "label": (label, 1),                # [n_labels, T] or [n_labels, 1],
             "out_frames": (out_frames, 0),
             "part_id": (self.part_id, 0),
@@ -170,7 +185,9 @@ class DCASE2024Task4Dataset(Dataset):
         data_config_path, 
         out_n_frames_scale: int,
         batch_parts,
-        is_validation_set: bool = False
+        is_validation_set: bool = False,
+        features_type: str = "mel_spec",
+        sr: int = 16_000
     ):
         super().__init__()
         self.features_extractor = features_extractor
@@ -179,6 +196,8 @@ class DCASE2024Task4Dataset(Dataset):
         self.out_n_frames_scale = out_n_frames_scale
         self.batch_parts = batch_parts
         self.is_validation_set = is_validation_set
+        self.features_type = features_type
+        self.sr = sr
 
         if data_config_path is not None:
             self.data_cfg = OmegaConf.load(data_config_path)
@@ -190,7 +209,9 @@ class DCASE2024Task4Dataset(Dataset):
                     out_n_frames_scale=self.out_n_frames_scale,
                     features_extractor=self.features_extractor,
                     part_id=i,
-                    is_validation_set=self.is_validation_set
+                    is_validation_set=self.is_validation_set,
+                    features_type=self.features_type,
+                    sr=self.sr
                 )
                 for i, batch_part in enumerate(self.batch_parts)
             ]
