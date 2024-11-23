@@ -5,7 +5,7 @@ import os
 from torch.utils.data import ConcatDataset, DataLoader, RandomSampler
 from src.data.dcase_2024_task_4.dataset import DCASE2024Task4Dataset
 from src.data.concat_batch_sampler import ConcatDatasetBatchSampler
-from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
+from src.data.collators import pad_to_max_len_collate_fn
 from torch.optim import AdamW
 import numpy as np
 import torch

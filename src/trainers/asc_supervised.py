@@ -12,7 +12,7 @@ import sed_scores_eval
 import tempfile
 from src.data.augs import mixstyle
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
-from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
+from src.data.collators import pad_to_max_len_collate_fn
 from torchaudio.transforms import AmplitudeToDB
 
 

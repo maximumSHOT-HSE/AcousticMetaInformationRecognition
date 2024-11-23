@@ -13,7 +13,7 @@ import tempfile
 from src.data.augs import mixstyle
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
 from src.data.concat_batch_sampler import ConcatDatasetBatchSampler
-from src.data.dcase_2024_task_4.collators import pad_to_max_len_collate_fn
+from src.data.collators import pad_to_max_len_collate_fn
 from collections import defaultdict
 from src.losses.weighted_losses import NashMTL
 
@@ -127,21 +127,23 @@ class MTL(pl.LightningModule):
                     weight=self.weight_scheduler._get_lr(),
                     distillation_weight=self.weight_scheduler._get_lr() * (self.cfg.distillation_model.max_weight if self.distillation_model is not None else 0)
                 )
-                
+
                 if model_loss is None:
                     debug_dir = "/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/debug"
                     print(f"DEBUG NAN CALC LOSS: {input_data['filename']}", flush=True)
-                    import pickle
-                    import os
-                    input_path = os.path.join(debug_dir, "input.pkl")
-                    output_path = os.path.join(debug_dir, "output.pkl")
-                    model_path = os.path.join(debug_dir, "model.pkl")
-                    with open(input_path, "wb") as fd:
-                        pickle.dump(input_data, fd)
-                    with open(output_path, "wb") as fd:
-                        pickle.dump(student_model_output, fd)
-                    with open(model_path, "wb") as fd:
-                        pickle.dump(self, fd)
+
+                    input_path = os.path.join(debug_dir, "input.ckpt")
+                    output_path = os.path.join(debug_dir, "output.ckpt")
+                    model_path = os.path.join(debug_dir, "model.ckpt")
+                    torch.save({
+                        k: deepcopy(v).cpu() if isinstance(v, torch.Tensor) else v
+                        for k, v in input_data.items()
+                    }, input_path)
+                    
+                    torch.save(tuple(map(lambda x: x.to("cpu") if x is not None else None, student_model_output)), 
+                               output_path)
+
+                    torch.save(self.cpu(), model_path)
 
                     print("OK", flush=True)
                     exit(0)

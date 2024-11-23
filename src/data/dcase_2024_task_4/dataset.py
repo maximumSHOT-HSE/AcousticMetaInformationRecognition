@@ -12,6 +12,7 @@ from omegaconf import OmegaConf
 from torch.utils.data import WeightedRandomSampler
 import torch.nn.functional as F
 import torchaudio
+from src.data.collators import COLLATE_TYPE
 
 
 class DCASE2024Task4PartDataset(Dataset):
@@ -119,9 +120,9 @@ class DCASE2024Task4PartDataset(Dataset):
             
             min_value = features.min()
             max_value = features.max()
-            features = (features - min_value) / (max_value - min_value)
+            features = (features - min_value) / (max_value - min_value + 1e-9)
             features = features * 2 - 1
-            
+
             features = features[0].unsqueeze(dim=0)  # [1, T]
         else:
             raise Exception(f"Unrecofnized features type: {self.features_type}")
@@ -160,18 +161,18 @@ class DCASE2024Task4PartDataset(Dataset):
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
         output = {
-            self.features_type: (features, 1),          # [n_mels, T]
-            "label": (label, 1),                # [n_labels, T] or [n_labels, 1],
-            "out_frames": (out_frames, 0),
-            "part_id": (self.part_id, 0),
-            "filename": (abs_filename, 2)
+            self.features_type: (features, COLLATE_TYPE.TORCH_PAD),  # [n_mels, T]
+            "label": (label, COLLATE_TYPE.TORCH_PAD),                # [n_labels, T] or [n_labels, 1],
+            "out_frames": (out_frames, COLLATE_TYPE.TORCH_NO_PAD),
+            "part_id": (self.part_id, COLLATE_TYPE.TORCH_NO_PAD),
+            "filename": (abs_filename, COLLATE_TYPE.LIST_NO_PAD)
         }
-        
+
         if "emb_filename" in any_row:
             embeddings_full_path = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], any_row["emb_filename"])
             embeddings = torch.load(embeddings_full_path)  # [T, F]
             embeddings = torch.transpose(embeddings, 0, 1)  # [F, T]
-            output["embeddings"] = (embeddings, 1)  # [F, T]
+            output["embeddings"] = (embeddings, COLLATE_TYPE.TORCH_PAD)  # [F, T]
 
         return output
 
@@ -246,5 +247,5 @@ class DCASE2024Task4Dataset(Dataset):
     def __getitem__(self, idx):
         part_id, idx = self.get_part_id(idx)
         item = self.parts_datasets_list[part_id][idx]
-        item["dataset_id"] = (self.dataset_id, 0)
+        item["dataset_id"] = (self.dataset_id, COLLATE_TYPE.TORCH_NO_PAD)
         return item

@@ -1,0 +1,14 @@
+parts:
+  wav16k_max:
+    - mix: LibriMix/data/Libri3Mix/wav16k/max/dev/mix_both/
+      single:
+      - LibriMix/data/Libri3Mix/wav16k/max/dev/s1/
+      - LibriMix/data/Libri3Mix/wav16k/max/dev/s2/
+      - LibriMix/data/Libri3Mix/wav16k/max/dev/s3/
+
+  wav16k_min:
+    - mix: LibriMix/data/Libri3Mix/wav16k/min/dev/mix_both/
+      single:
+      - LibriMix/data/Libri3Mix/wav16k/min/dev/s1/
+      - LibriMix/data/Libri3Mix/wav16k/min/dev/s2/
+      - LibriMix/data/Libri3Mix/wav16k/min/dev/s3/

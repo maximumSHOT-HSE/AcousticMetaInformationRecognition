@@ -12,6 +12,7 @@ from omegaconf import OmegaConf
 from torch.utils.data import RandomSampler
 from tqdm import tqdm
 tqdm.pandas()
+from src.data.collators import COLLATE_TYPE
 
 
 class DCASE2024Task1Dataset(Dataset):
@@ -92,10 +93,10 @@ class DCASE2024Task1Dataset(Dataset):
             .to(mel_spec.device).long()
 
         output = {
-            "mel_spec": (mel_spec, 1),          # [n_mels, T]
-            "label": (label, 0),                # [1],
-            "dataset_id": (self.dataset_id, 0),
-            "filename": (os.path.abspath(audio_path), 2)  # [2 == no pad, just pack to list]
+            "mel_spec": (mel_spec, COLLATE_TYPE.TORCH_PAD),                      # [n_mels, T]
+            "label": (label, COLLATE_TYPE.TORCH_NO_PAD),                         # [1],
+            "dataset_id": (self.dataset_id, COLLATE_TYPE.TORCH_NO_PAD),
+            "filename": (os.path.abspath(audio_path), COLLATE_TYPE.LIST_NO_PAD)
         }
 
         return output

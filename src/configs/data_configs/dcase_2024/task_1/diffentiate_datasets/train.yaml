@@ -1,0 +1,12 @@
+label_ids:
+  - source
+  - aux
+
+parts:
+  - audio_dir:     dcase_2024_task_1_data/audio
+    mel_specs_dir: dcase_2024_task_1_data/mel_specs
+    meta:          dcase_2024_task_1_data/meta/split100.features.ds_mark.tsv
+
+  - audio_dir:     ../task_4/desed_v3/out/audio/train/unlabel_in_domain.1_sec/
+    mel_specs_dir: ../task_4/desed_v3/out/mel_specs/train/unlabel_in_domain.1_sec/
+    meta:          dcase_2024_task_1_data/meta/train_from_task4.unlabeled.features.ds_mark.train.tsv
