@@ -10,3 +10,15 @@ parts:
     single:
     - LibriMix/data/Libri2Mix/wav16k/min/test/s1/
     - LibriMix/data/Libri2Mix/wav16k/min/test/s2/
+
+  wav16k_max_clean:
+    mix: LibriMix/data/Libri2Mix/wav16k/max/test/mix_clean/
+    single:
+    - LibriMix/data/Libri2Mix/wav16k/max/test/s1/
+    - LibriMix/data/Libri2Mix/wav16k/max/test/s2/
+
+  wav16k_min_clean:
+    mix: LibriMix/data/Libri2Mix/wav16k/min/test/mix_clean/
+    single:
+    - LibriMix/data/Libri2Mix/wav16k/min/test/s1/
+    - LibriMix/data/Libri2Mix/wav16k/min/test/s2/

@@ -17,7 +17,11 @@ from torchmetrics.audio import (
     ScaleInvariantSignalNoiseRatio,
     SignalDistortionRatio
 )
-from torchmetrics.functional.audio import scale_invariant_signal_noise_ratio
+from torchmetrics.functional.audio import (
+    scale_invariant_signal_noise_ratio,
+    scale_invariant_signal_distortion_ratio,
+    permutation_invariant_training
+)
 import argparse
 from src.utils import load_class_by_config
 from omegaconf import OmegaConf
@@ -34,8 +38,6 @@ class ConvTasSpeechSeparation(nn.Module):
             mode="speaker-wise",
             eval_func="max"
         )
-        self.si_snr = ScaleInvariantSignalNoiseRatio()
-        self.sdr = SignalDistortionRatio()
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         # x: [batch_size, n_spk, T]
@@ -81,11 +83,17 @@ class ConvTasSpeechSeparation(nn.Module):
             for val_step in val_steps:
                 val_step_size = len(val_step["preds"])
 
-                sum_step_losses["SI_SNR"] += self.si_snr(val_step["preds"], val_step["target"]) \
-                    .cpu().detach().item() * val_step_size
+                sum_step_losses["SI_SNR"] += permutation_invariant_training(
+                    val_step["preds"], val_step["target"],
+                    scale_invariant_signal_noise_ratio,
+                    mode="speaker-wise", eval_func="max"
+                )[0].cpu().detach().item() * val_step_size
 
-                sum_step_losses["SDR"] += self.sdr(val_step["preds"], val_step["target"]) \
-                    .cpu().detach().item() * val_step_size
+                sum_step_losses["SDR"] += permutation_invariant_training(
+                    val_step["preds"], val_step["target"],
+                    scale_invariant_signal_distortion_ratio,
+                    mode="speaker-wise", eval_func="max"
+                )[0].cpu().detach().item() * val_step_size
 
                 sum_step_sizes += val_step_size
             
