@@ -12,8 +12,17 @@ import sed_scores_eval
 from sed_scores_eval import collar_based, intersection_based
 from src.data.augs import mixup
 import json
-from torchmetrics.audio import PermutationInvariantTraining, ScaleInvariantSignalNoiseRatio
+from torchmetrics.audio import (
+    PermutationInvariantTraining,
+    ScaleInvariantSignalNoiseRatio,
+    SignalDistortionRatio
+)
 from torchmetrics.functional.audio import scale_invariant_signal_noise_ratio
+import argparse
+from src.utils import load_class_by_config
+from omegaconf import OmegaConf
+import torchaudio
+import matplotlib.pyplot as plt
 
 
 class ConvTasSpeechSeparation(nn.Module):
@@ -26,6 +35,7 @@ class ConvTasSpeechSeparation(nn.Module):
             eval_func="max"
         )
         self.si_snr = ScaleInvariantSignalNoiseRatio()
+        self.sdr = SignalDistortionRatio()
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         # x: [batch_size, n_spk, T]
@@ -38,9 +48,6 @@ class ConvTasSpeechSeparation(nn.Module):
         mix = torch.stack(batch["mix"])        # [batch_size, 1, T]
         single = torch.stack(batch["single"])  # [batch_size, n_spk, T]
 
-        print(f"DEBUG mix: {mix.shape}")
-        print(f"DEBUG single: {single.shape}")
-
         input_data = {
             "x": mix,        # [batch_size, 1, T]
             "single": single  # [batch_size, n_spk, T]
@@ -50,7 +57,7 @@ class ConvTasSpeechSeparation(nn.Module):
 
     def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, weight, *args, **kwargs):
         single = input_data["single"]   # [batch_size, n_spk, T]
-        return self.pit(student_model_output, single)
+        return -self.pit(student_model_output, single)  # NB: minus (we want to maximize loss)
 
     def validate(self, model_output, batch, input_data, *args, **kwargs):
         return {
@@ -66,19 +73,24 @@ class ConvTasSpeechSeparation(nn.Module):
         logs = {}
 
         for part_id, part_name in enumerate(val_datasets_part_names):
-            sum_step_losses = 0
+            sum_step_losses = {
+                "SI_SNR": 0,
+                "SDR": 0
+            }
             sum_step_sizes = 0
             for val_step in val_steps:
-                val_step_loss = self.pit(val_step["preds"], val_step["target"]) \
-                    .cpu().detach().item()
                 val_step_size = len(val_step["preds"])
-                
-                sum_step_losses += val_step_loss * val_step_size
+
+                sum_step_losses["SI_SNR"] += self.si_snr(val_step["preds"], val_step["target"]) \
+                    .cpu().detach().item() * val_step_size
+
+                sum_step_losses["SDR"] += self.sdr(val_step["preds"], val_step["target"]) \
+                    .cpu().detach().item() * val_step_size
+
                 sum_step_sizes += val_step_size
             
-            val_loss = sum_step_losses / (sum_step_sizes + 1e-9)
-
-            logs[f"SI_SNR"] = val_loss
+            for k, v in sum_step_losses.items():
+                logs[k] = v / (sum_step_sizes + 1e-9)
 
         return logs
 
@@ -90,3 +102,51 @@ class ConvTasSpeechSeparation(nn.Module):
         metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
         with open(metrics_path, "w") as fd:
             json.dump(metrics, fd, indent=2)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, required=True)
+    parser.add_argument("--src-wav", type=str, required=True)
+    parser.add_argument("--tgt-wavs", type=str, nargs="+", required=True)
+    return parser.parse_args()
+
+
+def main(args):
+    cfg = OmegaConf.load(args.config)
+    model = load_class_by_config(cfg.model)
+    src_wav, sr = torchaudio.load(args.src_wav)
+    src_wav = torchaudio.functional.resample(src_wav, orig_freq=sr, new_freq=16_000)
+    src_wav = src_wav[0]
+    
+    x = src_wav.unsqueeze(dim=0).unsqueeze(dim=0)  # [1, 1, T]
+    with torch.no_grad():
+        y = model.net(x)[0].squeeze(dim=0)  # [n_spk, T]
+
+    # print(x.shape, y.shape)
+    
+    for i, (yi, tgt_wav) in enumerate(zip(y, args.tgt_wavs)):
+        print(yi.shape)
+        plt.subplot(len(y), 1, i + 1)
+        plt.plot(yi)
+        torchaudio.save(
+            tgt_wav,
+            yi.unsqueeze(dim=0),
+            16_000,
+            bits_per_sample=16,
+            format="wav"
+        )
+
+    plt.tight_layout()
+    plt.savefig("tmp.png")
+    
+    # x = torch.randn(2, 1, 160000)
+    # nnet = TasNet(num_spk=10, subsampling=3)
+    # s = nnet(x)
+    # print(s.shape)
+    # print(s)
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    main(args)

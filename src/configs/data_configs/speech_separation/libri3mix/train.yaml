@@ -1,14 +1,14 @@
 parts:
   wav16k_max:
-    - mix: LibriMix/data/Libri3Mix/wav16k/max/train-100/mix_both/
-      single:
-      - LibriMix/data/Libri3Mix/wav16k/max/train-100/s1/
-      - LibriMix/data/Libri3Mix/wav16k/max/train-100/s2/
-      - LibriMix/data/Libri3Mix/wav16k/max/train-100/s3/
+    mix: LibriMix/data/Libri3Mix/wav16k/max/train-100/mix_both/
+    single:
+    - LibriMix/data/Libri3Mix/wav16k/max/train-100/s1/
+    - LibriMix/data/Libri3Mix/wav16k/max/train-100/s2/
+    - LibriMix/data/Libri3Mix/wav16k/max/train-100/s3/
 
   wav16k_min:
-    - mix: LibriMix/data/Libri3Mix/wav16k/min/train-100/mix_both/
-      single:
-      - LibriMix/data/Libri3Mix/wav16k/min/train-100/s1/
-      - LibriMix/data/Libri3Mix/wav16k/min/train-100/s2/
-      - LibriMix/data/Libri3Mix/wav16k/min/train-100/s3/
+    mix: LibriMix/data/Libri3Mix/wav16k/min/train-100/mix_both/
+    single:
+    - LibriMix/data/Libri3Mix/wav16k/min/train-100/s1/
+    - LibriMix/data/Libri3Mix/wav16k/min/train-100/s2/
+    - LibriMix/data/Libri3Mix/wav16k/min/train-100/s3/

@@ -12,6 +12,7 @@ import sed_scores_eval
 from sed_scores_eval import collar_based, intersection_based
 from src.data.augs import mixup
 import json
+from tqdm import tqdm
 
 
 class ConvTasSED(nn.Module):
@@ -31,7 +32,6 @@ class ConvTasSED(nn.Module):
             return
 
         wav = torch.stack(batch["wav"])   # [batch_size, 1, T]
-        print(f"DEBUG wav: {wav.shape}")
         label = torch.stack(batch["label"])         # [batch_size, n_labels, T]
         
         part_ids = torch.stack(batch["part_id"]).reshape(-1)       # [batch_size]
@@ -138,8 +138,7 @@ class ConvTasSED(nn.Module):
     def validate(self, model_output, batch, input_data, *args, **kwargs):
         strong_pred, _ = model_output  # [batch_size, n_labels, T]
 
-        if strong_pred.isnan().any():
-            print(f"DEBUG NAN VALIDATE: {batch['filename']}")
+        assert not strong_pred.isnan().any()
 
         if self.loss.type == "embeddings":
             target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]
@@ -184,6 +183,7 @@ class ConvTasSED(nn.Module):
             ground_truth_tsv_path = val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
             median_filter_size = self.median_filter_size
             with tempfile.TemporaryDirectory() as tmpdirname:
+                # tmpdirname = "/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/tmp"
                 durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
                 val_datasets_list[part_id] \
                     .sub_parts[0]["df"][["filename", "duration"]] \
@@ -202,17 +202,15 @@ class ConvTasSED(nn.Module):
                         val_step["part_ids"]
                     ):
                         if sample_part_id != part_id:
-                            print(f"DEBUG wtf: {sample_part_id} != {part_id}")
                             continue
                         arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
                         arrs.append(arr)
 
                 labels = val_datasets_list[part_id].labels
 
-                for i, arr in enumerate(arrs):
+                for i, arr in tqdm(enumerate(arrs)):
                     meta_info = val_datasets_list[part_id].get_meta_info(i)[0]  # any row
                     T = arr.shape[0]
-                    print(i, os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv", arr)
                     sed_scores_eval.io.write_sed_scores(
                         arr,
                         os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
@@ -220,6 +218,7 @@ class ConvTasSED(nn.Module):
                         event_classes=labels
                     )
 
+                print(f"Start calculating PSDS", flush=True)
                 psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
@@ -230,8 +229,9 @@ class ConvTasSED(nn.Module):
                     alpha_ct=0,
                     max_efpr=100,
                 )
+                print(f"Finish calculating PSDS", flush=True)
                 logs[f"psds1_median_filter_size.{part_name}"] = psds1
-
+                print(f"Start calculating F1-score", flush=True)
                 collar_based_metrics = collar_based.reference.metrics(
                     scores=scores_dir,
                     ground_truth=ground_truth_tsv_path,
@@ -239,8 +239,11 @@ class ConvTasSED(nn.Module):
                     collar=0.2,
                     offset_collar_rate=0.2,
                 )
+                print(f"Start calculating class-wise", flush=True)
                 class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
+                print(f"Start calculating avg metrics", flush=True)
                 avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
+                print(f"Finish calculating", flush=True)
 
                 for metric_name, avg_metric_value in avg_metrics.items():
                     if metric_name in avg_metric_value:

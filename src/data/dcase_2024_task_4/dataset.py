@@ -117,11 +117,11 @@ class DCASE2024Task4PartDataset(Dataset):
             features_full_path = os.path.join(self.sub_parts[sub_part_id]["audio_root"], any_row["filename"])
             features, orig_sr = torchaudio.load(features_full_path)  # [n_channels, T]
             features = torchaudio.functional.resample(features, orig_freq=orig_sr, new_freq=self.sr)  # [n_channels, T]
-            
-            min_value = features.min()
-            max_value = features.max()
-            features = (features - min_value) / (max_value - min_value + 1e-9)
-            features = features * 2 - 1
+
+            # min_value = features.min()
+            # max_value = features.max()
+            # features = (features - min_value) / (max_value - min_value + 1e-9)
+            # features = features * 2 - 1
 
             features = features[0].unsqueeze(dim=0)  # [1, T]
         else:
@@ -234,7 +234,7 @@ class DCASE2024Task4Dataset(Dataset):
             weights=weights,
             num_samples=len(self)
         )
-    
+
     def __len__(self):
         return sum(len(ds) for ds in self.parts_datasets_list)        
 
