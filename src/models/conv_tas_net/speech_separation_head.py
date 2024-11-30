@@ -87,13 +87,13 @@ class ConvTasSpeechSeparation(nn.Module):
                     val_step["preds"], val_step["target"],
                     scale_invariant_signal_noise_ratio,
                     mode="speaker-wise", eval_func="max"
-                )[0].cpu().detach().item() * val_step_size
+                )[0].cpu().detach().sum().item() 
 
                 sum_step_losses["SDR"] += permutation_invariant_training(
                     val_step["preds"], val_step["target"],
                     scale_invariant_signal_distortion_ratio,
                     mode="speaker-wise", eval_func="max"
-                )[0].cpu().detach().item() * val_step_size
+                )[0].cpu().detach().sum().item()
 
                 sum_step_sizes += val_step_size
             
@@ -122,6 +122,7 @@ def parse_args():
 
 def main(args):
     cfg = OmegaConf.load(args.config)
+    cfg["model"]["exp_dir"] = os.path.abspath(os.path.dirname(args.config))
     model = load_class_by_config(cfg.model)
     src_wav, sr = torchaudio.load(args.src_wav)
     src_wav = torchaudio.functional.resample(src_wav, orig_freq=sr, new_freq=16_000)

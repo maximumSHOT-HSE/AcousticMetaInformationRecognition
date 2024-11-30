@@ -12,3 +12,17 @@ parts:
     - LibriMix/data/Libri3Mix/wav16k/min/test/s1/
     - LibriMix/data/Libri3Mix/wav16k/min/test/s2/
     - LibriMix/data/Libri3Mix/wav16k/min/test/s3/
+
+  wav16k_max_clean:
+    mix: LibriMix/data/Libri3Mix/wav16k/max/test/mix_clean/
+    single:
+    - LibriMix/data/Libri3Mix/wav16k/max/test/s1/
+    - LibriMix/data/Libri3Mix/wav16k/max/test/s2/
+    - LibriMix/data/Libri3Mix/wav16k/max/test/s3/
+
+  wav16k_min_clean:
+    mix: LibriMix/data/Libri3Mix/wav16k/min/test/mix_clean/
+    single:
+    - LibriMix/data/Libri3Mix/wav16k/min/test/s1/
+    - LibriMix/data/Libri3Mix/wav16k/min/test/s2/
+    - LibriMix/data/Libri3Mix/wav16k/min/test/s3/
