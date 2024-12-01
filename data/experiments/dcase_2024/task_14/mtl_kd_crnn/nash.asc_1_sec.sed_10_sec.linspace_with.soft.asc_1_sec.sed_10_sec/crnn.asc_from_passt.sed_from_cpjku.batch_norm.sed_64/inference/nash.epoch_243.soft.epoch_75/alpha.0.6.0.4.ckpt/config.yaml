@@ -1,0 +1,157 @@
+model:
+  class_name: src.trainers.mtl.MTL
+  batch_parts:
+  - name: real_strong
+    batch_ratio: 0.1
+  - name: synthetic_strong
+    batch_ratio: 0.35
+  - name: weak
+    batch_ratio: 0.05
+  - name: unlabel_in_domain
+    batch_ratio: 0.5
+  ema_factor: 0.999
+  out_n_frames_scale: 4.005
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: 16000
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: 16000
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
+  task_mix:
+    type: nash
+  val_ds:
+    datasets:
+    - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+      data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
+      is_validation_set: true
+    - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+      data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/validation.yaml
+      out_n_frames_scale: 4.005
+      batch_parts:
+      - name: real
+      - name: synthetic_2021
+      is_validation_set: true
+    use_custom_batch_sampler: false
+    dataloader:
+      num_workers: 4
+      batch_size: 12
+      shuffle: false
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+    common:
+      class_name: src.models.cnn.CNN
+      n_in_channel: 1
+      activation: relu
+      conv_dropout: 0
+      kernel_size:
+      - 3
+      - 3
+      - 3
+      - 3
+      - 3
+      - 3
+      - 3
+      nb_filters:
+      - 16
+      - 30
+      - 30
+      - 30
+      - 30
+      - 30
+      - 64
+      pooling:
+      - - 2
+        - 2
+      - - 2
+        - 2
+      - - 1
+        - 2
+      - - 1
+        - 2
+      - - 1
+        - 2
+      - - 1
+        - 2
+      - - 1
+        - 2
+      normalization: batch
+    task_specific:
+    - class_name: src.models.cnn.CNNClassifier
+      n_labels: 10
+      use_embeddings: false
+      use_log_mel_spec_derivative_over_time: false
+      channels:
+      - 64
+      kernel_size: []
+      avg_kernel_size: []
+      normalization: batch
+      augs:
+        mixstyle:
+          p: 0.4
+          alpha: 0.3
+          eps: 1.0e-06
+    - class_name: src.models.crnn.CRNN
+      channels:
+      - 64
+      kernel_size: []
+      avg_kernel_size: []
+      median_filter_size: 7
+      normalization: batch
+      loss:
+        type: mean_teacher
+        supervised_loss_type: pseudo
+        max_weight: 0.5
+        batch_parts:
+        - name: real_strong
+          batch_ratio: 0.1
+        - name: synthetic_strong
+          batch_ratio: 0.35
+        - name: weak
+          batch_ratio: 0.05
+        - name: unlabel_in_domain
+          batch_ratio: 0.5
+      freeze: false
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: 0.001
+    weight_decay: 0.001
+  lr_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 0.001
+    min_value: 0.0005
+  weight_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+  init_net: /home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/data/experiments/dcase_2024/task_14/mtl_kd_crnn/nash.asc_1_sec.sed_10_sec.linspace_with.soft.asc_1_sec.sed_10_sec/crnn.asc_from_passt.sed_from_cpjku.batch_norm.sed_64/checkpoints/nash.epoch_243.soft.epoch_75/alpha.0.6.0.4.ckpt
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: val/ds_id_0.tot_accuracy_score
+  mode: max
+  every_n_epochs: 1
+trainer:
+  max_epochs: 300
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: 1
+  accumulate_grad_batches: 1
+  gradient_clip_val: 10
+logger:
+  exp_name: MTL_CRNN_DISTILLED_FROM_PASST_AND_CPJKU

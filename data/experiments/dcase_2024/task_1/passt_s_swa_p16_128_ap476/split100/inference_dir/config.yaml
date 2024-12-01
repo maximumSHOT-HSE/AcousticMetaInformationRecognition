@@ -1,0 +1,115 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  init_net: ../checkpoints/epoch=68-step=37674.ckpt
+
+  ema_factor: 0.999
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15      
+
+  task_mix:
+    type: choose  # hard, soft, choose
+    task_id: 0
+
+  train_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
+        is_validation_set: false
+
+    batch_sizes: [256]
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 256
+      shuffle: true
+  
+  val_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
+        is_validation_set: true
+
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 48
+      shuffle: False
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: torch.nn.Identity
+
+    task_specific:
+      - class_name: src.models.passt.PaSST
+        arch: passt_s_swa_p16_128_ap476
+        pretrained: true
+        n_classes: 10
+        in_channels: 1
+        fstride: 10
+        tstride: 10
+        input_fdim: 128
+        input_tdim: 998
+        u_patchout: 0
+        s_patchout_t: 0
+        s_patchout_f: 0
+        
+        augs:
+          mixstyle:
+            p: 0.4
+            alpha: 0.3
+            eps: 1e-6
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: transformers.get_cosine_schedule_with_warmup
+    num_warmup_steps: 42000
+    num_training_steps: 420000
+
+  weight_scheduler: 
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 25000
+    start_annealing: 50000
+    max_steps: 250000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val/ds_id_0.tot_accuracy_score"
+  mode: max
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 750
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 1
+  gradient_clip_val: 10
+
+logger:
+  exp_name: "PASST"

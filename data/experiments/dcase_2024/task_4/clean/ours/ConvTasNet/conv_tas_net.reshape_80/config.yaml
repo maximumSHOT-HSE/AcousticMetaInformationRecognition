@@ -1,0 +1,136 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  ema_factor: 0.999
+  out_n_frames_scale: &out_n_frames_scale 80
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
+
+  task_mix:
+    type: choose
+    task_id: 0
+
+  train_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/pseudo_labels/train.cpjku.2024.top_1.yaml
+        out_n_frames_scale: *out_n_frames_scale
+        batch_parts: &batch_parts
+          - name: real_strong
+            batch_ratio: 0.1
+          - name: synthetic_strong
+            batch_ratio: 0.35
+          - name: weak
+            batch_ratio: 0.05
+          - name: unlabel_in_domain
+            batch_ratio: 0.5
+
+        is_validation_set: false
+        features_type: wav
+        sr: *sr
+
+    batch_sizes: [12]
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 12
+      shuffle: true
+
+  val_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/validation.yaml
+        out_n_frames_scale: *out_n_frames_scale
+        batch_parts:
+          - name: real
+          - name: synthetic_2021
+
+        is_validation_set: true
+        features_type: wav
+        sr: *sr
+
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 12
+      shuffle: false
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: src.models.conv_tas_net.tas_net.TasNet
+      enc_dim: 32
+      feature_dim: 16
+      sr: *sr
+      win: 2  # ms
+      stack: 2
+      kernel: 3
+      num_spk: 10  # number of classes
+      causal: true  # whether to use cLN or not
+      reshape_window: 80  # 5 ms
+
+    task_specific:
+      - class_name: src.models.conv_tas_net.sed_head.ConvTasSED
+        median_filter_size: 7
+        loss:
+          type: mean_teacher
+          supervised_loss_type: pseudo  # labeled
+          max_weight: 0.5
+          batch_parts: *batch_parts
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1e-3
+    min_value: 5e-4
+
+  weight_scheduler: 
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val/ds_id_0.f_measure.real"
+  mode: max
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 300
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 1
+  gradient_clip_val: 10
+
+logger:
+  exp_name: "MTL_CRNN_DISTILLED_FROM_PASST_AND_CPJKU"

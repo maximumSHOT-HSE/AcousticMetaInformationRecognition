@@ -1,0 +1,123 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  distillation_model: 
+    init_from: epoch=87-step=39864.ckpt
+    max_weight: 2.0
+    net:
+      class_name: src.models.mtl.mtl_model.MTL_Model
+
+      common:
+        class_name: torch.nn.Identity
+
+      task_specific:
+        - class_name: src.models.efficient_at.EfficientAT
+          pretrained_name: mn10_as
+          num_classes: 10
+
+  ema_factor: 0.999
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15      
+
+  task_mix:
+    type: hard
+    probs: [1.0]
+
+  train_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/with_audioset_unlabeled/train_split25.yaml
+        is_validation_set: false
+
+    batch_sizes: [256]
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 256
+      shuffle: true
+  
+  val_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
+        is_validation_set: true
+
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 48
+      shuffle: False
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: torch.nn.Identity
+
+    task_specific:
+      - class_name: src.models.cnn.CNNClassifier
+
+        n_labels: 10
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+
+        channels: [1, 16, 32, 32, 32, 50, 110] 
+        kernel_size: [3, 3, 3, 3, 3, 3]
+        avg_kernel_size: [[2, 2], [2, 2], [2, 2], [1, 2], [1, 2], [1, 2]]
+        augs:
+          mixstyle:
+            p: 0.4
+            alpha: 0.3
+            eps: 1e-6
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: transformers.get_cosine_schedule_with_warmup
+    num_warmup_steps: 2100
+    num_training_steps: 21000
+
+  weight_scheduler: 
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 2000
+    start_annealing: 4000
+    max_steps: 21000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val/ds_id_0.tot_accuracy_score"
+  mode: max
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 750
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 1
+  gradient_clip_val: 10
+
+logger:
+  exp_name: "EFFICIENT_AT_ASC"
