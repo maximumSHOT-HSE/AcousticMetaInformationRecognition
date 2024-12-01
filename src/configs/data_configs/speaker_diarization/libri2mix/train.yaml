@@ -1,0 +1,32 @@
+parts:
+  wav16k_max:
+    mix: LibriMix/data/Libri2Mix/wav16k/max/train-100/mix_both/
+    single:
+    - LibriMix/data/Libri2Mix/wav16k/max/train-100/s1/
+    - LibriMix/data/Libri2Mix/wav16k/max/train-100/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/train_clean_100.rttm
+
+  wav16k_min:
+    mix: LibriMix/data/Libri2Mix/wav16k/min/train-100/mix_both/
+    single:
+    - LibriMix/data/Libri2Mix/wav16k/min/train-100/s1/
+    - LibriMix/data/Libri2Mix/wav16k/min/train-100/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/train_clean_100.rttm
+
+  wav16k_min_clean:
+    mix: LibriMix/data/Libri2Mix/wav16k/min/train-100/mix_clean/
+    single:
+    - LibriMix/data/Libri2Mix/wav16k/min/train-100/s1/
+    - LibriMix/data/Libri2Mix/wav16k/min/train-100/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/train_clean_100.rttm
+  
+  wav16k_max_clean:
+    mix: LibriMix/data/Libri2Mix/wav16k/max/train-100/mix_clean/
+    single:
+    - LibriMix/data/Libri2Mix/wav16k/max/train-100/s1/
+    - LibriMix/data/Libri2Mix/wav16k/max/train-100/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/train_clean_100.rttm
