@@ -39,9 +39,10 @@ class ConvTasSpeechSeparation(nn.Module):
             eval_func="max"
         )
 
-    def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
+    def forward(self, x, *args, **kwargs) -> torch.tensor:
         # x: [batch_size, n_spk, T]
-        return x
+        output, tcn_bottleneck_features = x
+        return output
 
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mix"]) == 0:

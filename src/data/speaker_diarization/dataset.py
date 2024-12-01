@@ -15,6 +15,7 @@ import torchaudio
 from src.data.collators import COLLATE_TYPE
 import argparse
 import json
+from src.utils import load_class_by_args, load_state_dict
 
 
 class SpeakerDiarizationPartDataset(Dataset):
@@ -22,6 +23,7 @@ class SpeakerDiarizationPartDataset(Dataset):
     def __init__(
         self, 
         cfg,
+        out_n_frames_scale,
         features_extractor,
         part_id: int = None,
         is_validation_set: bool = False,
@@ -29,10 +31,15 @@ class SpeakerDiarizationPartDataset(Dataset):
     ):
         super().__init__()
 
-        self.root = os.environ["SS_DATA_ROOT_DIR"]
+        self.root = os.environ["SD_DATA_ROOT_DIR"]
 
-        self.mix_audio_root = os.path.join(self.root, cfg["mix"])
-        self.single_audio_roots = [os.path.join(self.root, r) for r in cfg["single"]]
+        self.out_n_frames_scale = out_n_frames_scale
+
+        self.mix_audio_root = os.path.join(self.root, cfg["mix"]["audio"])
+        self.mix_mel_specs_root = os.path.join(self.root, cfg["mix"]["mel_spec"])
+        
+        self.single_audio_roots = [os.path.join(self.root, r["audio"]) for r in cfg["single"]]
+        self.single_mel_specs_root = [os.path.join(self.root, r["mel_spec"]) for r in cfg["single"]]
 
         self.mix_filenames = set(os.listdir(self.mix_audio_root))
         self.single_filenames = [set(os.listdir(r)) for r in self.single_audio_roots]
@@ -40,31 +47,86 @@ class SpeakerDiarizationPartDataset(Dataset):
         self.filenames = list(sorted(set.intersection(*([self.mix_filenames] + self.single_filenames))))
         print(f"Found {len(self.filenames)} filenames")
 
+        self.fid_to_speech_segments = self.parse_rttm(os.path.join(self.root, cfg["meta"]["rttm"]))
+
         self.features_extractor = features_extractor
         self.part_id = part_id
         self.is_validation_set = is_validation_set
         self.sr = sr
+
+    def parse_rttm(self, rttm_path):
+        fid_to_speech_segments = defaultdict(list)
+        
+        with open(rttm_path, "r") as fd:
+            for line in fd:
+                parts = [p for p in line.split(" ") if len(p) > 0]
+                fid = f"{parts[7]}-{parts[1]}"
+                l_sec = float(parts[3])
+                r_sec = l_sec + float(parts[4])
+                fid_to_speech_segments[fid].append((l_sec, r_sec))
+                
+        for i, f in enumerate(self.filenames):
+            fid = os.path.splitext(f)[0].split("_")[-1]
+            assert fid in fid_to_speech_segments, f"{f} .. {fid}"
+        
+        for fid, speech_segments in fid_to_speech_segments.items():
+            for l, r in speech_segments:
+                assert l <= r
+            for i in range(1, len(speech_segments)):
+                assert speech_segments[i - 1][1] <= speech_segments[i][0]
+        
+        return fid_to_speech_segments
 
     def __len__(self):
         return len(self.filenames)
 
     def load_audio(self, filename: str) -> torch.tensor:
         x, sr = torchaudio.load(filename)
+        duration_sec = len(x[0]) / sr
         x = torchaudio.functional.resample(x, orig_freq=sr, new_freq=self.sr)
-        return x[0]  # [T]
+        return x[0], duration_sec  # [T]
 
     def __getitem__(self, idx):
-        mix_full_path = os.path.join(self.mix_audio_root, self.filenames[idx])
+        mix_audio_full_path = os.path.join(self.mix_audio_root, self.filenames[idx])
         single_audio_paths = [os.path.join(r, self.filenames[idx]) for r in self.single_audio_roots]
 
-        mix_features = self.load_audio(mix_full_path)  # [T]
-        mix_features = mix_features.unsqueeze(dim=0)   # [1, T] for collating
-        single_features = torch.stack([self.load_audio(p) for p in single_audio_paths])  # [n_spk, T]
+        mix_audio_features, mix_duration = self.load_audio(mix_audio_full_path)  # [T]
+        mix_audio_features = mix_audio_features.unsqueeze(dim=0)   # [1, T] for collating
+        single_audio_features = torch.stack([self.load_audio(p)[0] for p in single_audio_paths])  # [n_spk, T]
+
+        T = mix_audio_features.shape[1]
+        assert T == single_audio_features.shape[1]
+
+        n_spk = single_audio_features.shape[0]
+
+        fids = os.path.splitext(os.path.basename(mix_audio_full_path))[0].split("_")
+
+        mix_mel_spec_full_path = os.path.join(self.mix_mel_specs_root, os.path.splitext(os.path.basename(mix_audio_full_path))[0] + ".npy")
+        mix_mel_spec = torch.load(mix_mel_spec_full_path)  # [n_mels, T]
+        
+        mel_spec_len = mix_mel_spec.shape[1]
+        out_len = int(np.round(mel_spec_len / self.out_n_frames_scale))
+        
+        label = torch.zeros(n_spk, out_len).to(mix_mel_spec.device).long()
+        for spk_id, (sap, fid) in enumerate(zip(single_audio_paths, fids)):
+            for l, r in self.fid_to_speech_segments[fid]:
+                r = min(r, mix_duration)
+                if l > r:
+                    continue
+                l_out = int(np.clip(np.round((l / mix_duration) * out_len), 0, out_len - 1))
+                r_out = int(np.clip(np.round((r / mix_duration) * out_len), 0, out_len - 1))
+                if l_out <= r_out:
+                    label[spk_id, l_out: r_out + 1] = 1
+
+        overlap = label.min(dim=0).values.float().mean()
 
         output = {
-            "mix": (mix_features, COLLATE_TYPE.TORCH_PAD),
-            "single": (single_features, COLLATE_TYPE.TORCH_PAD),
-            "part_id": (self.part_id, COLLATE_TYPE.TORCH_NO_PAD)
+            "mix": (mix_audio_features, COLLATE_TYPE.TORCH_PAD),
+            "single": (single_audio_features, COLLATE_TYPE.TORCH_PAD),
+            "part_id": (self.part_id, COLLATE_TYPE.TORCH_NO_PAD),
+            "mix_mel_spec": (mix_mel_spec, COLLATE_TYPE.TORCH_PAD),
+            "label": (label, COLLATE_TYPE.TORCH_PAD),
+            "overlap": (overlap, COLLATE_TYPE.TORCH_NO_PAD)
         }
 
         return output
@@ -77,6 +139,7 @@ class SpeakerDiarizationDataset(Dataset):
         features_extractor,
         dataset_id,
         data_config_path,
+        out_n_frames_scale,
         batch_parts,
         is_validation_set: bool = False,
         sr: int = 16_000
@@ -94,6 +157,7 @@ class SpeakerDiarizationDataset(Dataset):
             self.parts_datasets_list = [
                 SpeakerDiarizationPartDataset(
                     cfg=self.data_cfg.parts[batch_part.name],
+                    out_n_frames_scale=out_n_frames_scale,
                     features_extractor=self.features_extractor,
                     part_id=i,
                     is_validation_set=self.is_validation_set,
@@ -144,7 +208,15 @@ def parse_args():
 
 def main(args):
     cfg = OmegaConf.load(args.config)
-    print(cfg)
+    ds = load_class_by_args(
+        cfg.model.val_ds.datasets[0],
+        add_args={
+            "features_extractor": None,
+            "dataset_id": 0
+        }
+    )
+    print(ds)
+    print(ds[0])
 
 
 if __name__ == "__main__":

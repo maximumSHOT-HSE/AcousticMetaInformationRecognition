@@ -141,7 +141,7 @@ class TCN(nn.Module):
         self.output = nn.Sequential(nn.PReLU(),
                                     nn.Conv1d(BN_dim, output_dim, 1)
                                    )
-        
+
         self.skip = skip
         
     def forward(self, input):
@@ -158,18 +158,22 @@ class TCN(nn.Module):
                 residual, skip = self.TCN[i](output)
                 output = output + residual
                 skip_connection = skip_connection + skip
+                
+            tcn_bottleneck_features = skip_connection
         else:
             for i in range(len(self.TCN)):
                 residual = self.TCN[i](output)
                 output = output + residual
             
+            tcn_bottleneck_features = output
+
         # output layer
         if self.skip:
             output = self.output(skip_connection)
         else:
             output = self.output(output)
         
-        return output
+        return output, tcn_bottleneck_features
 
 
 # Conv-TasNet
@@ -243,7 +247,7 @@ class TasNet(nn.Module):
     def forward(self, input):
         # reshape
 
-        # input: [batch_size, 1, T]
+        # input: [batch_size, C=1, T]
         batch_size, _, T = input.shape
         assert T % self.reshape_window == 0
         input = input.reshape(batch_size, T // self.reshape_window, self.reshape_window)
@@ -257,12 +261,14 @@ class TasNet(nn.Module):
         enc_output = self.encoder(output)  # B, N, L
 
         # generate masks
-        masks = torch.sigmoid(self.TCN(enc_output)).view(batch_size, self.num_spk, self.enc_dim, -1)  # B, C, N, L
+        tcn_output, tcn_bottleneck_features = self.TCN(enc_output)
+        # tcn_bottleneck_features: [batch_size, feature_dim, L]
+        masks = torch.sigmoid(tcn_output).view(batch_size, self.num_spk, self.enc_dim, -1)  # B, C, N, L
         masked_output = enc_output.unsqueeze(1) * masks  # B, C, N, L
         
         # waveform decoder
         output = self.decoder(masked_output.view(batch_size * self.num_spk, self.enc_dim, -1))  # B * C, 1, L
         output = output[:, :, self.stride: -(rest + self.stride)].contiguous()  # B * C, 1, L
-        output = output.view(batch_size, self.num_spk, -1)  # B, C, T
+        output = output.view(batch_size, self.num_spk, -1)  # B, C=num_spk, T
 
-        return output
+        return output, tcn_bottleneck_features
