@@ -15,7 +15,16 @@ import json
 from omegaconf import OmegaConf
 from src.utils import load_class_by_args, load_class_by_config
 import argparse
-
+from torchmetrics.audio import (
+    PermutationInvariantTraining,
+    ScaleInvariantSignalNoiseRatio,
+    SignalDistortionRatio
+)
+from torchmetrics.functional.audio import (
+    scale_invariant_signal_noise_ratio,
+    scale_invariant_signal_distortion_ratio,
+    permutation_invariant_training
+)
 
 def create_subsampling_layer(conv_params, feature_dim):
     return nn.Sequential(*[
@@ -33,44 +42,58 @@ class EEND_SS(nn.Module):
     def __init__(
         self,
         speech_separation,
-        speech_separation_subsampling: list,
-        speaker_diarization
+        speaker_diarization,
+        
+        lambda_si_sdr: float = 1.0,
+        lambda_diar: float = 0.2,
+        lambda_exist: float = 0.2
     ):
         super().__init__()
-        
         self.speech_separation_model = load_class_by_args(speech_separation)
-        self.speech_separation_subsampling = create_subsampling_layer(
-            speech_separation_subsampling,
-            self.speech_separation_model.feature_dim)
-        
         self.speaker_diarization_model = load_class_by_args(speaker_diarization)
+        
+        self.pit_si_sdr = PermutationInvariantTraining(
+            scale_invariant_signal_distortion_ratio,
+            mode="speaker-wise",
+            eval_func="max"
+        )
+
+        self.pit_bce = PermutationInvariantTraining(
+            torch.nn.functional.binary_cross_entropy,
+            mode="speaker-wise",
+            eval_func="min"
+        )
+
+        self.lambda_si_sdr = lambda_si_sdr
+        self.lambda_diar = lambda_diar
+        self.lambda_exist = lambda_exist
 
     def forward(self, x: torch.tensor = None, mix_audio: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         """
-        x: tensor of shape [batch_size, C, T, F]. Usually, it is log-mel-spec
+        x: tensor of shape [batch_size, 1, T, F]. Usually, it is log-mel-spec
         mix_audio: [batch_size, 1, T]
         """
-        print("FORWARD")
-
         ss_output, tcn_bottleneck_features = self.speech_separation_model(mix_audio)
         # ss_output: [batch_size, num_spk, T]
         # tcn_bottleneck_features: [batch_size, feature_dim, L]
 
-        tcn_bottleneck_features = self.speech_separation_subsampling(tcn_bottleneck_features)
-        tcn_bottleneck_features = tcn_bottleneck_features.unsqueeze(dim=1)  # [batch_size, 1, feature_dim, L]
-        tcn_bottleneck_features = tcn_bottleneck_features.transpose(2, 3)   # [batch_size, 1, L, feature_dim]
+        assert x.shape[1] == 1
+        x = x.squeeze(dim=1)  # [B, T, F]
 
-        print(x.shape, tcn_bottleneck_features.shape)
+        num_spk = ss_output.shape[1]
+
+        tcn_bottleneck_features = tcn_bottleneck_features.transpose(1, 2)   # [batch_size, L, feature_dim]
 
         tcn_bottleneck_features = F.adaptive_avg_pool2d(
             input=tcn_bottleneck_features,
-            output_size=(x.shape[-2], x.shape[-1])
+            output_size=(x.shape[-2], tcn_bottleneck_features.shape[-1])
         )
 
-        logits = self.speaker_diarization_model(
-            x, tcn_bottleneck_features)
-        
-        exit(0)
+        diarization_matrix, attr_exist_prob = self.speaker_diarization_model(x, tcn_bottleneck_features, num_spk)
+        # ss_output: [batch_size, num_spk, T]
+        # diarization_matrix: [B, num_spk, T]
+        # attr_exist_prob: [B, num_spk + 1]
+        return ss_output, diarization_matrix, attr_exist_prob
 
     def take_log(self, mels):
         return (mels + 1e-5).log()
@@ -102,89 +125,52 @@ class EEND_SS(nn.Module):
         return input_data
 
     def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, weight, *args, **kwargs):
-        label = input_data["label"]         # [batch_size, n_labels, T]
-
-        if label.shape[0] == 0:
-            return torch.tensor(0.0)
-
-        if self.loss.type == "bce":
-            strong_pred, _ = student_model_output  # [batch_size, n_labels, T]
-            loss = F.binary_cross_entropy(
-                input=strong_pred,
-                target=label
-            )
-        elif self.loss.type == "mean_teacher":
-            part_ids = torch.stack(batch["part_id"]).reshape(-1)       # [batch_size]
-            batch_size = label.shape[0]
-            part_name_to_mask = {
-                part.name: part_ids == part_id
-                for part_id, part in enumerate(self.loss.batch_parts)
-            }
-            
-            strong_mask = torch.zeros(batch_size).to(label.device).bool()
-            weak_mask = torch.zeros(batch_size).to(label.device).bool()
-            for part_name, mask in part_name_to_mask.items():
-                if "strong" in part_name:
-                    strong_mask |= mask
-                if "weak" in part_name:
-                    weak_mask |= mask
-
-            labels_weak = label[weak_mask][:, :, 0]  # [batch_size, n_labels]
-            labels_strong = label[strong_mask]        # [batch_size, n_labels, T_out]
+        single_audio = input_data["single_audio"]   # [batch_size, n_spk, T]
         
-            student_pred_strong, student_pred_weak = student_model_output
-            
-            supervised_loss_type = self.loss.get("supervised_loss_type", "labeled")
-            if supervised_loss_type == "labeled":
-                student_strong_loss = F.binary_cross_entropy(input=student_pred_strong[strong_mask], target=labels_strong) if labels_strong.shape[0] > 0 else torch.tensor(0.0)
-                student_weak_loss = F.binary_cross_entropy(input=student_pred_weak[weak_mask], target=labels_weak) if labels_weak.shape[0] > 0 else torch.tensor(0.0)
-                student_supervised_loss = student_strong_loss + student_weak_loss
-            elif supervised_loss_type == "pseudo":
-                if student_pred_strong.shape[2] != label.shape[2]:
-                    assert abs(student_pred_strong.shape[2] - label.shape[2]) <= 1
-                    label = F.interpolate(label, student_pred_strong.shape[2])
+        if single_audio.shape[0] == 0:
+            return torch.tensor(0.0)
+        
+        label = input_data["label"]                  # [batch_size, n_spk, T]
 
-                student_supervised_loss = F.mse_loss(input=student_pred_strong, target=label)
-            else:
-                raise ValueError(f"Unrecognized supervised loss type: {supervised_loss_type}")
+        ss_output, diarization_matrix, attr_exist_prob = student_model_output
+        # ss_output: [B, num_spk, T]
+        # diarization_matrix: [B, num_spk, T]
+        # attr_exist_prob: [B, num_spk + 1]
+        attr_exist_label = torch.ones_like(attr_exist_prob)
+        attr_exist_label[:, -1] = 0
 
-            teacher_pred_strong, teacher_pred_weak = teacher_model_output
-            
-            self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
-            self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
-            self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
-            
-            loss = student_supervised_loss + self_supervised_loss * weight * self.loss.max_weight
-        elif self.loss.type == "embeddings":
-            strong_pred, _ = student_model_output  # [batch_size, emb_dim, T_out]
-            target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]
-            target_embeddings = F.interpolate(target_embeddings, size=strong_pred.shape[-1])  # [batch_size, emb_dim, T_out]
-            loss = F.mse_loss(input=strong_pred, target=target_embeddings)
-        else:
-            raise ValueError(f"Can not recognize loss.type = {self.loss.type}")
+        ss_loss = -self.pit_si_sdr(ss_output, single_audio)
 
-        return loss
-    
+        assert abs(diarization_matrix.shape[2] - label.shape[2]) <= 1
+        label = torch.nn.functional.interpolate(label, diarization_matrix.shape[2])
+        diarization_loss = self.pit_bce(diarization_matrix, label)
+
+        exist_loss = torch.nn.functional.binary_cross_entropy(attr_exist_prob, attr_exist_label)
+        
+        total_loss = \
+            ss_loss * self.lambda_si_sdr + \
+            diarization_loss * self.lambda_diar + \
+            exist_loss * self.lambda_exist
+
+        return total_loss
+
     def calculate_distillation_loss(self, student_model_output, teacher_model_output):
-        student_strong_pred, _ = student_model_output
-        teacher_strong_pred, _ = teacher_model_output
-        return F.mse_loss(input=student_strong_pred, target=teacher_strong_pred)
+        raise NotImplementedError()
 
     def validate(self, model_output, batch, input_data, *args, **kwargs):
-        strong_pred, _ = model_output  # [batch_size, n_labels, T]
+        ss_output, diarization_matrix, attr_exist_prob = model_output
+        label = input_data["label"]
         
-        if self.loss.type == "embeddings":
-            target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]
-            target_embeddings = F.interpolate(target_embeddings, size=strong_pred.shape[-1])  # [batch_size, emb_dim, T_out]
-            return {
-                "part_ids": batch["part_id"],
-                "mse_loss": F.mse_loss(input=strong_pred, target=target_embeddings, reduction="none").mean(dim=-1).mean(dim=-1)  # [batch_size]
-            }
-            
+        assert abs(diarization_matrix.shape[2] - label.shape[2]) <= 1
+        label = torch.nn.functional.interpolate(label, diarization_matrix.shape[2])
+
         return {
             "part_ids": batch["part_id"],
-            "pred_strong": strong_pred,
-            "out_frames": batch["out_frames"]
+            "ss_output": ss_output,
+            "diarization_matrix": diarization_matrix,
+            "attr_exist_prob": attr_exist_prob,
+            "single_audio": input_data["single_audio"],
+            "label": label
         }
 
     def collect_validation_metrics(self, val_steps, dataset):
@@ -192,94 +178,40 @@ class EEND_SS(nn.Module):
         
         val_datasets_part_names = dataset.get_parts_names()
         logs = {}
-        
-        if self.loss.type == "embeddings":
-            total_mse_loss = 0
-            total_size = 0
-            for part_id, part_name in enumerate(val_datasets_part_names):
-                for val_step in val_steps:
-                    for sample_mse_loss, sample_part_id in zip(
-                        val_step["mse_loss"],
-                        val_step["part_ids"]
-                    ):
-                        if sample_part_id != part_id:
-                            continue
-                        total_mse_loss += sample_mse_loss
-                        total_size += 1
-
-            total_mse_loss /= total_size
-            return {
-                "mse_loss": total_mse_loss
-            }
 
         for part_id, part_name in enumerate(val_datasets_part_names):
-            ground_truth_tsv_path = val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
-            median_filter_size = self.median_filter_size
-            with tempfile.TemporaryDirectory() as tmpdirname:
-                durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
-                val_datasets_list[part_id] \
-                    .sub_parts[0]["df"][["filename", "duration"]] \
-                    .drop_duplicates(subset=["filename"]) \
-                    .reset_index(drop=True) \
-                    .to_csv(durations_tsv_path, sep="\t", index=False)
+            sum_step_losses = {
+                "SI_SNR": 0,
+                "SDR": 0,
+                "BCE": 0
+            }
+            sum_step_sizes = 0
+            for val_step in val_steps:
+                val_step_size = len(val_step["ss_output"])
 
-                scores_dir = os.path.join(tmpdirname, "scores")
-                os.makedirs(scores_dir, exist_ok=True)
+                sum_step_losses["SI_SNR"] += permutation_invariant_training(
+                    val_step["ss_output"], val_step["single_audio"],
+                    scale_invariant_signal_noise_ratio,
+                    mode="speaker-wise", eval_func="max"
+                )[0].cpu().detach().sum().item() 
 
-                arrs = []
-                for val_step in val_steps:
-                    for sample_strong_pred, T, sample_part_id in zip(
-                        val_step["pred_strong"],
-                        val_step["out_frames"],
-                        val_step["part_ids"]
-                    ):
-                        if sample_part_id != part_id:
-                            continue
-                        arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
-                        arrs.append(arr)
+                sum_step_losses["SDR"] += permutation_invariant_training(
+                    val_step["ss_output"], val_step["single_audio"],
+                    scale_invariant_signal_distortion_ratio,
+                    mode="speaker-wise", eval_func="max"
+                )[0].cpu().detach().sum().item()
 
-                labels = val_datasets_list[part_id].labels
+                sum_step_losses["BCE"] += permutation_invariant_training(
+                    val_step["diarization_matrix"], val_step["label"],
+                    torch.nn.functional.binary_cross_entropy,
+                    mode="speaker-wise", eval_func="min"
+                )[0].cpu().detach().sum().item()
 
-                for i, arr in enumerate(arrs):
-                    meta_info = val_datasets_list[part_id].get_meta_info(i)[0]  # any row
-                    T = arr.shape[0]
-                    sed_scores_eval.io.write_sed_scores(
-                        arr,
-                        os.path.splitext(os.path.join(scores_dir, meta_info["filename"]))[0] + ".tsv",
-                        timestamps=np.arange(T + 1) * meta_info["duration"] / T,
-                        event_classes=labels
-                    )
+                sum_step_sizes += val_step_size
 
-                psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
-                    scores=scores_dir,
-                    ground_truth=ground_truth_tsv_path,
-                    audio_durations=durations_tsv_path,
-                    dtc_threshold=0.7,
-                    gtc_threshold=0.7,
-                    alpha_st=1,
-                    alpha_ct=0,
-                    max_efpr=100,
-                )
-                logs[f"psds1_median_filter_size.{part_name}"] = psds1
+            for k, v in sum_step_losses.items():
+                logs[k] = v / (sum_step_sizes + 1e-9)
 
-                collar_based_metrics = collar_based.reference.metrics(
-                    scores=scores_dir,
-                    ground_truth=ground_truth_tsv_path,
-                    threshold=0.5,
-                    collar=0.2,
-                    offset_collar_rate=0.2,
-                )
-                class_wise_metrics = collar_based_metrics.results_class_wise_metrics()
-                avg_metrics = collar_based_metrics.results_class_wise_average_metrics()
-
-                for metric_name, avg_metric_value in avg_metrics.items():
-                    if metric_name in avg_metric_value:
-                        logs[f"{metric_name}.{part_name}"] = avg_metric_value[metric_name]
-
-                for label, label_metrics in class_wise_metrics.items():
-                    for metric_name, metric_value in label_metrics.items():
-                        if metric_name in metric_value:
-                            logs[f"{metric_name}.{label}.{part_name}"] = metric_value[metric_name]
         return logs
 
     def predict(self, model_output, batch, *args, **kwargs):
@@ -305,7 +237,9 @@ def main(args):
     print(model)
     batch = next(iter(model.train_dataloader()))
     model.training_step(batch, 0)
-    
+    model.validation_step(batch, 0)
+    model.on_validation_epoch_end()
+
 
 if __name__ == "__main__":
     args = parse_args()

@@ -265,6 +265,7 @@ class MTL(pl.LightningModule):
                 )
                 for log_name, log_value in task_logs.items():
                     logs[f"val/ds_id_{dataset_id}.{log_name}"] = log_value
+            print(logs)
             self.log_dict(logs)
 
         self.clear_buffers()
