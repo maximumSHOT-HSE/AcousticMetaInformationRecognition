@@ -76,7 +76,7 @@ model:
         speech_separation:
           class_name: src.models.conv_tas_net.tas_net.TasNet
           enc_dim: 512
-          feature_dim: 64
+          feature_dim: 128
           sr: *sr
           win: 2  # ms
           layer: 8
@@ -92,7 +92,7 @@ model:
           features_encoder:
             class_name: src.models.eend.transformer_encoder_mine.TransformerEncoder
             subsampling_layers: 3
-            input_dim: 192  # 128 (mel) + 64 (feature_dim)
+            input_dim: 256  # 128 (mel) + 128 (feature_dim)
             n_layers: 4
             hidden_dim: 256
             h: 4
@@ -118,12 +118,12 @@ model:
             bidirectional: false
 
         lambda_si_sdr: 1.0
-        lambda_diar:   0.2
+        lambda_diar:   1.0
         lambda_exist:  0.2
 
   optimizer:
     class_name: torch.optim.AdamW
-    lr: &lr 1e-3
+    lr: &lr 5e-4
     weight_decay: 0.001
 
   lr_scheduler:

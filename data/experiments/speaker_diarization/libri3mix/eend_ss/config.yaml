@@ -1,0 +1,163 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  ema_factor: 0.999
+  out_n_frames_scale: &out_n_frames_scale 8  # subsampling
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
+
+  task_mix:
+    type: choose
+    task_id: 0
+
+  train_ds:
+    datasets:
+      - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
+        data_config_path: src/configs/data_configs/speaker_diarization/libri3mix/train.yaml
+        out_n_frames_scale: *out_n_frames_scale
+
+        batch_parts: &batch_parts
+          - name: wav16k_min
+            batch_ratio: 0.5
+          - name: wav16k_min_clean
+            batch_ratio: 0.5
+
+        is_validation_set: false
+        sr: *sr
+
+    batch_sizes: [4]
+    use_custom_batch_sampler: true
+
+    dataloader:
+      num_workers: 4
+
+  val_ds:
+    datasets:
+      - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
+        data_config_path: src/configs/data_configs/speaker_diarization/libri3mix/validation.yaml
+        out_n_frames_scale: *out_n_frames_scale
+
+        batch_parts:
+          - name: wav16k_min_clean
+          - name: wav16k_min
+
+        is_validation_set: true
+        sr: *sr
+
+    batch_sizes: [4]
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 4
+      shuffle: false
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: torch.nn.Identity
+
+    task_specific:
+      - class_name: src.models.eend.eend_ss.EEND_SS
+        speech_separation:
+          class_name: src.models.conv_tas_net.tas_net.TasNet
+          enc_dim: 512
+          feature_dim: 128
+          sr: *sr
+          win: 2  # ms
+          layer: 8
+          stack: 3
+          kernel: 3
+          num_spk: 3  # number of speakers
+          causal: false  # whether to use cLN or not
+          reshape_window: 1
+
+        speaker_diarization:
+          class_name: src.models.eend.eend_eda.EEND_EDA
+
+          features_encoder:
+            class_name: src.models.eend.transformer_encoder_mine.TransformerEncoder
+            subsampling_layers: 3
+            input_dim: 256  # 128 (mel) + 128 (feature_dim)
+            n_layers: 4
+            hidden_dim: 256
+            h: 4
+
+          input_merge_type: cat  # cat | mel | tcn
+
+          lstm_encoder:
+            class_name: torch.nn.LSTM
+            input_size: 256
+            hidden_size: 256
+            num_layers: 2
+            bias: true
+            batch_first: true
+            bidirectional: false
+
+          lstm_decoder:
+            class_name: torch.nn.LSTM
+            input_size: 256
+            hidden_size: 256
+            num_layers: 2
+            bias: true
+            batch_first: true
+            bidirectional: false
+
+        lambda_si_sdr: 1.0
+        lambda_diar:   1.0
+        lambda_exist:  0.2
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 5e-4
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1e-3
+    min_value: 5e-4
+
+  weight_scheduler: 
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val/ds_id_0.BCE"
+  mode: min
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 100
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 4
+  gradient_clip_val: 10
+
+logger:
+  exp_name: "EEND_SS"
