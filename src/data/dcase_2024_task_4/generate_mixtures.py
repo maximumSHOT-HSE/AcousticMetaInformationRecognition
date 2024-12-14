@@ -64,11 +64,9 @@ def main(args):
     data = defaultdict(list)
     
     mix_wavs_dir = os.path.join(args.save_dir, "wavs", "mix")
-    noise_wavs_dir = os.path.join(args.save_dir, "wavs", "mix")
-    for i in range(args.max_n_events_per_sample):
-        os.makedirs
+    os.makedirs(mix_wavs_dir, exist_ok=True)
 
-    for _ in range(args.n_samples):
+    for _ in tqdm(range(args.n_samples)):
         n_events_per_sample = np.random.randint(low=1, high=args.max_n_events_per_sample + 1)
         events_types_per_sample = np.random.choice(a=events_types, size=n_events_per_sample, replace=False).tolist()
         add_noise = np.random.randint(low=0, high=2)
@@ -90,15 +88,33 @@ def main(args):
         mask_wo_noise = mask
         if add_noise:
             mask_wo_noise[-1] = 0
-        mask_overlap = mask.sum(dim=0) >= 2
+        mask_overlap = mask_wo_noise.sum(dim=0) >= 2
         
-        duration_zeros_sec = mask_zeros.sum() / args.sr
-        duration_mask_overlap_sec = mask_overlap.sum() / args.sr
+        duration_zeros_sec = (mask_zeros.sum() / args.sr).item()
+        duration_mask_overlap_sec = (mask_overlap.sum() / args.sr).item()
 
-        mix_filename = hashlib.md5(repr(filenames_to_mix).encode("utf-8")).hexdigest()
-        mix_filename = os.path.join()
+        mix_filename = hashlib.md5(repr(filenames_to_mix).encode("utf-8")).hexdigest() + ".wav"
+        mix_filename = os.path.join(mix_wavs_dir, mix_filename)
         
-        print("=" * 100)
+        data["mix_filename"].append(mix_filename)
+        data["events_types_per_sample"].append(events_types_per_sample)
+        data["filenames_to_mix"].append(filenames_to_mix)
+        data["tf_segments"].append(tf_segments)
+        data["duration_sec"].append(duration_sec)
+        data["duration_zeros_sec"].append(duration_zeros_sec)
+        data["ratio_zeros"].append(duration_zeros_sec / duration_sec)
+        data["duration_mask_overlap_sec"].append(duration_mask_overlap_sec)
+        data["ratio_overlap"].append(duration_mask_overlap_sec / duration_sec)
+
+        torchaudio.save(
+            mix_filename,
+            mix_wav.unsqueeze(dim=0),
+            args.sr
+        )
+
+    mix_df = pd.DataFrame.from_dict(data)
+    mix_manifest_tsv_path = os.path.join(args.save_dir, "manifest.tsv")
+    mix_df.to_csv(mix_manifest_tsv_path, sep="\t", index=False)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,11 @@
 #!/bin/bash
 
-python3 src/data/dcase_2024_task_4/generate_mixtures.py \
-    --splitted-dir data/dcase_2024/task_4/desed_v3/splitted/train/audioset_strong/ \
-    --save-dir data/dcase_2024/task_4/desed_v3/mix/train/audioset_strong \
-    --n-samples 10 ;
+export PYTHONPATH=$PYTHONPATH:/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/:/home/ezhemchuzhina/mks/EfficientAT/:/home/ezhemchuzhina/mks/cvxpy
+export SED_DATA_ROOT_DIR=/home/ezhemchuzhina/mks/AcousticMetaInformationRecognition/data/dcase_2024/task_4/
+
+cd $SED_DATA_ROOT_DIR
+
+python3 ../../../src/data/dcase_2024_task_4/generate_mixtures.py \
+    --splitted-dir desed_v3/splitted/train/audioset_strong/ \
+    --save-dir desed_v3/mix/train/audioset_strong \
+    --n-samples 1000 ;
