@@ -1,0 +1,3 @@
+parts:
+  generated:
+    meta: desed_v3/mix/train/audioset_strong/manifest.tsv

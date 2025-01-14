@@ -130,7 +130,7 @@ class CNN(nn.Module):
                 x = x + y
             else:
                 x = y
-        return x
+        return {"x": x}
 
 
 class CNNClassifier(nn.Module):

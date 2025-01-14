@@ -21,15 +21,16 @@ class MTL_Model(nn.Module):
             for task_cfg in task_specific
         ])
 
-    def forward(self, x: torch.tensor = None, task_id=None, *args, **kwargs) -> torch.tensor:
+    def forward(self, task_id=None, *args, **kwargs) -> torch.tensor:
         """
         x: tensor of shape [batch_size, C, T, F]
         """
-        x = self.common(x)
+        common_output = self.common(*args, **kwargs)  # dict
+        kwargs.update(common_output)
         if task_id is not None:
-            return self.task_specific[task_id](x, *args, **kwargs) if task_id < len(self.task_specific) else None
+            return self.task_specific[task_id](*args, **kwargs) if task_id < len(self.task_specific) else None
         return [
-            task_model(x, *args, **kwargs)
+            task_model(*args, **kwargs)
             for task_model in self.task_specific
         ]
 

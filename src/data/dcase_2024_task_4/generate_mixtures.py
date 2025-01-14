@@ -82,7 +82,7 @@ def main(args):
         mix_wav = single_wavs.sum(dim=0)
         duration_sec = len(mix_wav) / args.sr
         
-        mask = abs(single_wavs) < 1e-9
+        mask = abs(single_wavs) > 1e-9
         mask_zeros = mask.sum(dim=0) == 0
         
         mask_wo_noise = mask
@@ -95,7 +95,7 @@ def main(args):
 
         mix_filename = hashlib.md5(repr(filenames_to_mix).encode("utf-8")).hexdigest() + ".wav"
         mix_filename = os.path.join(mix_wavs_dir, mix_filename)
-        
+
         data["mix_filename"].append(mix_filename)
         data["events_types_per_sample"].append(events_types_per_sample)
         data["filenames_to_mix"].append(filenames_to_mix)
@@ -105,11 +105,16 @@ def main(args):
         data["ratio_zeros"].append(duration_zeros_sec / duration_sec)
         data["duration_mask_overlap_sec"].append(duration_mask_overlap_sec)
         data["ratio_overlap"].append(duration_mask_overlap_sec / duration_sec)
+        data["add_noise"].append(add_noise)
+        data["mix_wav_shape"].append(mix_wav.shape)
+        data["single_wavs_shape"].append(single_wavs.shape)
 
         torchaudio.save(
             mix_filename,
             mix_wav.unsqueeze(dim=0),
-            args.sr
+            args.sr,
+            bits_per_sample=16,
+            format="wav"
         )
 
     mix_df = pd.DataFrame.from_dict(data)

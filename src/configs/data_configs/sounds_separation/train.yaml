@@ -1,0 +1,4 @@
+parts:
+  generated:
+    meta: desed_v3/mix/train/audioset_strong/manifest.tsv
+    wavs: desed_v3/mix/train/audioset_strong/wavs/mix/

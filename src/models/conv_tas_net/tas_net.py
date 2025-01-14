@@ -3,6 +3,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.autograd import Variable
 import numpy as np
+import argparse
+from omegaconf import OmegaConf
+import os
+from src.utils import load_class_by_config
 
 
 class cLN(nn.Module):
@@ -188,14 +192,13 @@ class TasNet(nn.Module):
         layer=8,    
         stack=3,
         kernel=3,
-        num_spk=2,
-        causal=False,
-        reshape_window=1
+        max_num_spk=3,
+        causal=False
     ):
         super(TasNet, self).__init__()
         
         # hyper parameters
-        self.num_spk = num_spk
+        self.max_num_spk = max_num_spk
 
         self.enc_dim = enc_dim
         self.feature_dim = feature_dim
@@ -208,16 +211,26 @@ class TasNet(nn.Module):
         self.kernel = kernel
 
         self.causal = causal
-        self.reshape_window = reshape_window
 
         # input encoder
-        self.encoder = nn.Conv1d(self.reshape_window, self.enc_dim, self.win, bias=False, stride=self.stride)
+        self.encoder = nn.Conv1d(1, self.enc_dim, self.win, bias=False, stride=self.stride)
 
+        assert max_num_spk >= 1
         # TCN separator
-        self.TCN = TCN(self.enc_dim, self.enc_dim * self.num_spk, self.feature_dim, self.feature_dim*4,
-                              self.layer, self.stack, self.kernel, causal=self.causal)
+        self.TCNs = nn.ModuleList([  # for correct indexing 
+            TCN(self.enc_dim,
+                self.enc_dim * num_spk,
+                self.feature_dim,
+                self.feature_dim * 4,
+                self.layer,
+                self.stack,
+                self.kernel,
+                causal=self.causal
+            )
+            for num_spk in range(1, max_num_spk + 1)
+        ])
 
-        self.receptive_field = self.TCN.receptive_field
+        self.receptive_field = self.TCNs[0].receptive_field
 
         # output decoder
         self.decoder = nn.ConvTranspose1d(self.enc_dim, 1, self.win, bias=False, stride=self.stride)
@@ -244,14 +257,9 @@ class TasNet(nn.Module):
 
         return input, rest
 
-    def forward(self, input):
-        # reshape
-
+    def forward(self, input, num_spk, *args, **kwargs):
         # input: [batch_size, C=1, T]
         batch_size, _, T = input.shape
-        assert T % self.reshape_window == 0
-        input = input.reshape(batch_size, T // self.reshape_window, self.reshape_window)
-        input = input.transpose(1, 2)  # [batch_size, C, T']
 
         # padding
         output, rest = self.pad_signal(input)
@@ -260,15 +268,52 @@ class TasNet(nn.Module):
         # waveform encoder
         enc_output = self.encoder(output)  # B, N, L
 
-        # generate masks
-        tcn_output, tcn_bottleneck_features = self.TCN(enc_output)
-        # tcn_bottleneck_features: [batch_size, feature_dim, L]
-        masks = torch.sigmoid(tcn_output).view(batch_size, self.num_spk, self.enc_dim, -1)  # B, C, N, L
-        masked_output = enc_output.unsqueeze(1) * masks  # B, C, N, L
-        
-        # waveform decoder
-        output = self.decoder(masked_output.view(batch_size * self.num_spk, self.enc_dim, -1))  # B * C, 1, L
-        output = output[:, :, self.stride: -(rest + self.stride)].contiguous()  # B * C, 1, L
-        output = output.view(batch_size, self.num_spk, -1)  # B, C=num_spk, T
+        num_spk_to_output = {}
 
-        return output, tcn_bottleneck_features
+        for num_spk_i in range(1, self.max_num_spk + 1):
+            num_spk_mask = num_spk == num_spk_i
+            num_spk_batch_size = num_spk_mask.sum().item()
+
+            if num_spk_batch_size == 0:
+                continue
+
+            # generate masks
+            tcn_output, tcn_bottleneck_features = self.TCNs[num_spk_i - 1](enc_output[num_spk_mask])
+            # tcn_bottleneck_features: [batch_size, feature_dim, L]
+            masks = torch.sigmoid(tcn_output).view(num_spk_batch_size, num_spk_i, self.enc_dim, -1)  # B, C, N, L
+            masked_output = enc_output[num_spk_mask].unsqueeze(1) * masks  # B, C, N, L
+            
+            # waveform decoder
+            output = self.decoder(masked_output.view(num_spk_batch_size * num_spk_i, self.enc_dim, -1))  # B * C, 1, L
+            output = output[:, :, self.stride: -(rest + self.stride)].contiguous()  # B * C, 1, L
+            output = output.view(num_spk_batch_size, num_spk_i, -1)  # B, C=num_spk, T
+
+            num_spk_to_output[num_spk_i] = {
+                "output": output,
+                "tcn_bottleneck_features": tcn_bottleneck_features
+            }
+
+        return {"num_spk_to_output": num_spk_to_output}
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, required=True)
+    return parser.parse_args()
+
+
+def main(args):
+    cfg = OmegaConf.load(args.config)
+    cfg["model"]["exp_dir"] = os.path.abspath(os.path.dirname(args.config))
+    model = load_class_by_config(cfg.model)
+    
+    conv_tas_net = model.net.common
+
+    x = torch.randn((16, 1, 1000))
+    y, _ = conv_tas_net(x, num_spk=3)
+    print(y.shape)
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    main(args)

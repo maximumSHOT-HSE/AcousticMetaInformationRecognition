@@ -1,0 +1,4 @@
+parts:
+  generated:
+    meta: desed_v3/mix/validation/manifest.tsv
+    wavs: desed_v3/mix/validation/wavs/mix/

@@ -2,7 +2,7 @@ model:
   class_name: src.trainers.mtl.MTL
 
   ema_factor: 0.999
-  out_n_frames_scale: &out_n_frames_scale 1
+  out_n_frames_scale: &out_n_frames_scale 4.005
 
   features_extractor:
     class_name: src.data.mel_spec_builder.MelSpecBuilder
@@ -69,14 +69,44 @@ model:
     class_name: src.models.mtl.mtl_model.MTL_Model
 
     common:
-      class_name: torch.nn.Identity
+      class_name: src.models.cnn.CNN
+
+      n_in_channel: 1
+      activation: relu
+      conv_dropout: 0
+      kernel_size: [3, 3, 3, 3, 3, 3, 3]
+      nb_filters: [16, 30, 30, 30, 30, 30, 64]
+      pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+      normalization: batch
 
     task_specific:
-      - class_name: src.models.eend.eend_ss.EEND_SS
-        speech_separation:
-          class_name: torch.nn.Identity
-        speaker_diarization:
-          class_name: torch.nn.Identity
+      - class_name: src.models.eend.eend_eda.EEND_EDA
+
+        features_encoder:
+          class_name: src.models.eend.eend_eda.FromCNNFeaturesTransformer
+
+        input_merge_type: enc  # cat | enc | tcn
+
+        lstm_encoder:
+          class_name: torch.nn.LSTM
+          input_size: 64
+          hidden_size: 64
+          num_layers: 2
+          bias: true
+          batch_first: true
+          bidirectional: false
+
+        lstm_decoder:
+          class_name: torch.nn.LSTM
+          input_size: 64
+          hidden_size: 64
+          num_layers: 2
+          bias: true
+          batch_first: true
+          bidirectional: false
+
+        lambda_diar: 1.0
+        lambda_exist: 0.0
 
   optimizer:
     class_name: torch.optim.AdamW
