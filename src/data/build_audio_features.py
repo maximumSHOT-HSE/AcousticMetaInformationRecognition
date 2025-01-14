@@ -64,6 +64,7 @@ def main(args):
         wav_path = os.path.join(args.src_wavs_dir_path, row["filename"])
         mel_spec_path = os.path.join(args.tgt_features_dir_path, row["features_filename"])
         if os.path.exists(wav_path):
+            os.makedirs(os.path.dirname(mel_spec_path), exist_ok=True)
             params.append((wav_path, mel_spec_path))
 
     params = list(set(params))

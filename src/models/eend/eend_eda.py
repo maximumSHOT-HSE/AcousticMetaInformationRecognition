@@ -202,7 +202,7 @@ class EEND_EDA(nn.Module):
                     mode="speaker-wise", eval_func="min"
                 )[0].cpu().detach().sum().item()
 
-                sum_step_losses["DER"] permutation_invariant_training(
+                sum_step_losses["DER"] += permutation_invariant_training(
                     (val_step["diarization_matrix"] >= 0.5).long(),
                     val_step["label"].long(),
                     calculate_diarization_error_rate,

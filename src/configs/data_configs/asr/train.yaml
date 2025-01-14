@@ -1,0 +1,5 @@
+parts:
+  train_clean_100:
+    audio_dir:      null
+    mel_specs_dir:  null
+    meta:           null

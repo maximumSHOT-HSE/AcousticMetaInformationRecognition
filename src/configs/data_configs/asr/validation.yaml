@@ -1,0 +1,20 @@
+parts:
+  dev_clean:
+    audio_dir:      LibriSpeech/dev-clean/
+    mel_specs_dir:  LibriSpeech/mel_specs/dev-clean/
+    meta:           LibriSpeech/meta/dev-clean.features.tsv
+
+  # dev_other:
+  #   audio_dir:      null
+  #   mel_specs_dir:  null
+  #   meta:           null
+
+  # test_clean:
+  #   audio_dir:      null
+  #   mel_specs_dir:  null
+  #   meta:           null
+
+  # test_other:
+  #   audio_dir:      null
+  #   mel_specs_dir:  null
+  #   meta:           null
