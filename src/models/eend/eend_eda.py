@@ -19,6 +19,7 @@ from torchmetrics.audio import PermutationInvariantTraining
 from torchmetrics.functional.audio import (
     permutation_invariant_training
 )
+from src.metrics.der import calculate_diarization_error_rate
 
 
 class FromCNNFeaturesTransformer(nn.Module):
@@ -120,6 +121,8 @@ class EEND_EDA(nn.Module):
         if len(batch["mix_mel_spec"]) == 0:
             return
 
+        mix_duration_sec = torch.stack(batch["mix_duration_sec"])      # [batch_size]
+
         mel_spec = torch.stack(batch["mix_mel_spec"])              # [batch_size, n_mels, T]
         mel_spec = torch.transpose(mel_spec, 1, 2)                 # [batch_size, T, n_mels]
         mel_spec = mel_spec.unsqueeze(dim=1)                       # [batch_size, 1, T, n_mels]
@@ -132,9 +135,10 @@ class EEND_EDA(nn.Module):
         input_data = {
             "x": log_mel_spec,
             "label": label,
-            "num_spk": label.shape[1]
+            "num_spk": label.shape[1],
+            "mix_duration_sec": mix_duration_sec
         }
-        
+
         return input_data
 
     def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, weight, *args, **kwargs):
@@ -163,15 +167,18 @@ class EEND_EDA(nn.Module):
         diarization_matrix, attr_exist_prob = model_output
         label = input_data["label"]
         
+        mix_duration_sec = input_data["mix_duration_sec"]
+        
         assert abs(diarization_matrix.shape[2] - label.shape[2]) <= 1
         label = torch.nn.functional.interpolate(label, diarization_matrix.shape[2])
 
         return {
             "diarization_matrix": diarization_matrix,
             "attr_exist_prob": attr_exist_prob,
-            "label": label
+            "label": label,
+            "mix_duration_sec": mix_duration_sec,
         }
-        
+
     def collect_validation_metrics(self, val_steps, dataset):
         val_datasets_list = dataset.get_parts_datasets_list()
         
@@ -182,15 +189,23 @@ class EEND_EDA(nn.Module):
             sum_step_losses = {
                 "SI_SNR": 0,
                 "SDR": 0,
-                "BCE": 0
+                "BCE": 0,
+                "DER": 0
             }
             sum_step_sizes = 0
-            for val_step in val_steps:
+            for val_step in val_steps:                
                 val_step_size = len(val_step["label"])
 
                 sum_step_losses["BCE"] += permutation_invariant_training(
                     val_step["diarization_matrix"], val_step["label"],
                     torch.nn.functional.binary_cross_entropy,
+                    mode="speaker-wise", eval_func="min"
+                )[0].cpu().detach().sum().item()
+
+                sum_step_losses["DER"] permutation_invariant_training(
+                    (val_step["diarization_matrix"] >= 0.5).long(),
+                    val_step["label"].long(),
+                    calculate_diarization_error_rate,
                     mode="speaker-wise", eval_func="min"
                 )[0].cpu().detach().sum().item()
 
@@ -200,6 +215,15 @@ class EEND_EDA(nn.Module):
                 logs[k] = v / (sum_step_sizes + 1e-9)
 
         return logs
+    
+    def predict(self, model_output, batch, *args, **kwargs):
+        return self.validate(model_output=model_output, batch=batch, *args, **kwargs)
+        
+    def post_process_predictions(self, dataset_id, dataset, predictions, inference_dir, *args, **kwargs):
+        metrics = self.collect_validation_metrics(predictions, dataset)
+        metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
+        with open(metrics_path, "w") as fd:
+            json.dump(metrics, fd, indent=2)
 
 
 def parse_args():
@@ -214,11 +238,10 @@ def main(args):
     model = load_class_by_config(cfg.model)
     print(model)
     batch = next(iter(model.train_dataloader()))
-    # for k, v in batch.items():
-        # print(k, v if isinstance(v, list) else v.shape)
+    model.predict_step(batch, 0)
     # model.training_step(batch, 0)
-    model.validation_step(batch, 0)
-    model.on_validation_epoch_end()
+    # model.validation_step(batch, 0)
+    # model.on_validation_epoch_end()
 
 
 if __name__ == "__main__":

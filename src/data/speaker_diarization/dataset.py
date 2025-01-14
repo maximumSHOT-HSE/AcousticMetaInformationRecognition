@@ -122,11 +122,12 @@ class SpeakerDiarizationPartDataset(Dataset):
 
         output = {
             "mix": (mix_audio_features, COLLATE_TYPE.TORCH_PAD),
+            "mix_duration_sec": (torch.tensor(mix_duration), COLLATE_TYPE.TORCH_NO_PAD),
             # "single": (single_audio_features, COLLATE_TYPE.TORCH_PAD),
             "part_id": (self.part_id, COLLATE_TYPE.LIST_NO_PAD),
             "mix_mel_spec": (mix_mel_spec, COLLATE_TYPE.TORCH_PAD),
             "label": (label, COLLATE_TYPE.TORCH_PAD),
-            "overlap": (overlap, COLLATE_TYPE.TORCH_NO_PAD)
+            "overlap": (overlap, COLLATE_TYPE.TORCH_NO_PAD),
         }
 
         return output
