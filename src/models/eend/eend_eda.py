@@ -64,7 +64,7 @@ class EEND_EDA(nn.Module):
             mode="speaker-wise",
             eval_func="min"
         )
-        
+
         self.lambda_diar = lambda_diar
         self.lambda_exist = lambda_exist
 

@@ -54,17 +54,16 @@ class ASRPartDataset(Dataset):
         if not self.is_validation_set:
             mel_spec = self.features_extractor.apply_aug(mel_spec)  # [n_mels, T]
         
-        print(mel_spec.shape)
-        
-        text = self.df.iloc[0]["text"]
-        print("TEXT =", repr(text))
-        
-        tokens = self.tokenizer.encode(text)
-        print("TOKENS =", tokens)
+        text = self.df.iloc[0]["text"]        
+        tokens = torch.tensor(self.tokenizer.encode(text)).unsqueeze(dim=0)  # [1, T]
 
-        print("REV TEXT =", repr(self.tokenizer.decode(tokens)))
-
-        exit(0)
+        return {
+            "tokens": (tokens, COLLATE_TYPE.TORCH_PAD),                                        # [U]
+            "mel_spec": (mel_spec, COLLATE_TYPE.TORCH_PAD),                                   # [n_mels, T]
+            "tokens_length": (torch.tensor(tokens.shape[-1]), COLLATE_TYPE.TORCH_NO_PAD),          # [1]
+            "mel_spec_length": (torch.tensor(mel_spec.shape[1]), COLLATE_TYPE.TORCH_NO_PAD),  # [1]
+            "part_id": (self.part_id, COLLATE_TYPE.LIST_NO_PAD),               # [1]
+        }
 
 
 class ASRDataset(Dataset):

@@ -4,17 +4,17 @@ parts:
     mel_specs_dir:  LibriSpeech/mel_specs/dev-clean/
     meta:           LibriSpeech/meta/dev-clean.features.tsv
 
-  # dev_other:
-  #   audio_dir:      null
-  #   mel_specs_dir:  null
-  #   meta:           null
+  dev_other:
+    audio_dir:      LibriSpeech/dev-other/
+    mel_specs_dir:  LibriSpeech/mel_specs/dev-other/
+    meta:           LibriSpeech/meta/dev-other.features.tsv
 
-  # test_clean:
-  #   audio_dir:      null
-  #   mel_specs_dir:  null
-  #   meta:           null
+  test_clean:
+    audio_dir:      LibriSpeech/test-clean/
+    mel_specs_dir:  LibriSpeech/mel_specs/test-clean/
+    meta:           LibriSpeech/meta/test-clean.features.tsv
 
-  # test_other:
-  #   audio_dir:      null
-  #   mel_specs_dir:  null
-  #   meta:           null
+  test_other:
+    audio_dir:      LibriSpeech/test-other/
+    mel_specs_dir:  LibriSpeech/mel_specs/test-other/
+    meta:           LibriSpeech/meta/test-other.features.tsv

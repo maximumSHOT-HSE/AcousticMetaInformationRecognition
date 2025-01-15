@@ -183,8 +183,8 @@ class CNNClassifier(nn.Module):
         x: tensor of shape [batch_size, C, T, F]
         """
     
-        x = self.cnn(x)  # [batch_size, C, T, F]
-        x = x.mean(dim=-1)  # [batch_size, C, T]
+        x = self.cnn(x)["x"]  # [batch_size, C, T, F]
+        x = x.mean(dim=-1)    # [batch_size, C, T]
 
         strong_pred = x  # [batch_size, F, T]
         

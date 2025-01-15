@@ -1,5 +1,5 @@
 parts:
   train_clean_100:
-    audio_dir:      null
-    mel_specs_dir:  null
-    meta:           null
+    audio_dir:      LibriSpeech/train-clean-100/
+    mel_specs_dir:  LibriSpeech/mel_specs/train-clean-100/
+    meta:           LibriSpeech/meta/train-clean-100.features.tsv

@@ -68,7 +68,7 @@ class CRNN(nn.Module):
         x: tensor of shape [batch_size, C, T, F]
         """
  
-        x = self.cnn(x)  # [batch_size, C, T, F]
+        x = self.cnn(x)["x"]  # [batch_size, C, T, F]
 
         x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
@@ -120,13 +120,13 @@ class CRNN(nn.Module):
                     [log_mel_spec[mixup_mask], label[mixup_mask]],
                     coef=self.loss.augs.mixup.coef
                 )
-        
+
         input_data = {
             "x": log_mel_spec,
             "label": label,
             "filename": batch["filename"]
         }
-        
+
         if "embeddings" in batch:
             input_data["embeddings"] = torch.stack(batch["embeddings"])  # [batch_size, F, T]
 
