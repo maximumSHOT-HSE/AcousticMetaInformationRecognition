@@ -63,6 +63,8 @@ class ASRPartDataset(Dataset):
             "tokens_length": (torch.tensor(tokens.shape[-1]), COLLATE_TYPE.TORCH_NO_PAD),          # [1]
             "mel_spec_length": (torch.tensor(mel_spec.shape[1]), COLLATE_TYPE.TORCH_NO_PAD),  # [1]
             "part_id": (self.part_id, COLLATE_TYPE.LIST_NO_PAD),               # [1]
+            "mel_spec_abs_path": (mel_spec_abs_path, COLLATE_TYPE.LIST_NO_PAD),
+            "text": (text, COLLATE_TYPE.LIST_NO_PAD),
         }
 
 

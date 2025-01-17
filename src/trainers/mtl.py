@@ -86,12 +86,13 @@ class MTL(pl.LightningModule):
             ema_params.data.mul_(alpha).add_(model_params.data, alpha=1 - alpha)
 
     def on_before_zero_grad(self, *args, **kwargs):
-        self.update_ema(
-            self.cfg.ema_factor,
-            self.weight_scheduler.get_step_num(),
-            self.net,
-            self.teacher_net,
-        )
+        if self.cfg.ema_factor is not None:
+            self.update_ema(
+                self.cfg.ema_factor,
+                self.weight_scheduler.get_step_num(),
+                self.net,
+                self.teacher_net,
+            )
 
     def training_step(self, batch, batch_indx):
         dataset_ids = list(range(len(self.train_dataloader().dataset.datasets)))
@@ -111,7 +112,7 @@ class MTL(pl.LightningModule):
                 student_model_output = self.net(task_id=dataset_id, **input_data)
 
                 with torch.no_grad():
-                    teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
+                    teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data) if self.cfg.ema_factor is not None else None
                     distillation_model_output = self.distillation_model(task_id=dataset_id, **input_data) if self.distillation_model is not None else None
 
                 model_loss = self.net.calculate_loss(

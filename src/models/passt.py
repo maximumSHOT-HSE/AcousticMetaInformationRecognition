@@ -14,9 +14,10 @@ import json
 
 class PaSST(nn.Module):
 
-    def __init__(self, augs: dict = {}, *args, **kwargs):
+    def __init__(self, augs: dict = {}, norm_log_mel_spec: bool = False, *args, **kwargs):
         super().__init__()
         self.augs = augs
+        self.norm_log_mel_spec = norm_log_mel_spec
         self.passt = get_model_passt(*args, **kwargs)  # input: [B, C, F, T]
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
@@ -30,12 +31,23 @@ class PaSST(nn.Module):
     def take_log(self, mels):
        return (mels + 1e-5).log()
     
+    def normalize(self, log_mel_spec):
+        mn = log_mel_spec.min()
+        mx = log_mel_spec.max()
+        log_mel_spec = (log_mel_spec - mn) / (mx - mn + 1e-9)
+        log_mel_spec = 2 * log_mel_spec - 1
+        return log_mel_spec
+    
     def prepare_input_data(self, batch, *args, **kwargs):
         if len(batch["mel_spec"]) == 0:
             return
 
         mel_spec = torch.stack(batch["mel_spec"])   # [batch_size, n_mels, T]
         log_mel_spec = self.take_log(mel_spec)      # [batch_size, n_mels, T]
+
+        if self.norm_log_mel_spec:
+            log_mel_spec = self.normalize(log_mel_spec)
+            print(f"DEBUG: {log_mel_spec.min()} .. {log_mel_spec.max()}")
 
         if self.training and "mixstyle" in self.augs and np.random.uniform(0, 1) < self.augs.mixstyle.p:
             log_mel_spec = mixstyle(

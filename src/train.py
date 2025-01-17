@@ -27,6 +27,8 @@ def parse_args():
 
 
 def main(args):
+    torch.autograd.set_detect_anomaly(True)
+
     cfg = OmegaConf.load(args.train_config_yaml_path)
     exp_dir = os.path.dirname(args.train_config_yaml_path)
 

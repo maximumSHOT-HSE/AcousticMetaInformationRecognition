@@ -1,0 +1,126 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  ema_factor: null
+  out_n_frames_scale: &out_n_frames_scale 1
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15
+
+  task_mix:
+    type: choose
+    task_id: 0
+
+  train_ds:
+    datasets:
+      - class_name: src.data.asr.dataset.ASRDataset
+        data_config_path: src/configs/data_configs/asr/train.yaml
+        tokenizer_model_path: tokenizers/from_libri_train_clean_100/model.model
+
+        batch_parts: &batch_parts
+          - name: train_clean_100
+            batch_ratio: 1.0
+
+        is_validation_set: false
+        sr: *sr
+
+    batch_sizes: [32]
+    use_custom_batch_sampler: true
+
+    dataloader:
+      num_workers: 4
+
+  val_ds:
+    datasets:
+      - class_name: src.data.asr.dataset.ASRDataset
+        data_config_path: src/configs/data_configs/asr/validation.yaml
+        tokenizer_model_path: tokenizers/from_libri_train_clean_100/model.model
+
+        batch_parts:
+          - name: dev_clean
+          - name: dev_other
+          - name: test_clean
+          - name: test_other
+
+        is_validation_set: true
+        sr: *sr
+
+    batch_sizes: [4]
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 4
+      shuffle: false
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: src.models.conformer.conformer.Conformer
+      base_conformer:
+        class_name: torchaudio.models.Conformer
+        input_dim: 128
+        num_heads: 8
+        ffn_dim: 128
+        num_layers: 10
+        depthwise_conv_kernel_size: 31
+
+    task_specific:
+      - class_name: src.models.ctc_asr_head.CTC_ASR_HEAD
+        tokenizer_model_path: tokenizers/from_libri_train_clean_100/model.model
+        input_dim: 128
+        vocab_size: 128
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-4
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1e-4
+    min_value: 5e-5
+
+  weight_scheduler:
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 70000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 3
+  monitor: "val/ds_id_0.dev_clean.WER"
+  mode: min
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 100
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 1
+  gradient_clip_val: 1
+
+logger:
+  exp_name: "CONFORMER"
