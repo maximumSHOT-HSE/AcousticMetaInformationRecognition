@@ -1,7 +1,7 @@
 model:
   class_name: src.trainers.mtl.MTL
 
-  ema_factor: null
+  ema_factor: 0.999
   out_n_frames_scale: &out_n_frames_scale 1
 
   features_extractor:
@@ -14,7 +14,7 @@ model:
       win_length: 2048
       hop_length: 160
       n_mels: 128
-    aug:
+    aug: 
       p: 0.5
       time_mask_ratio: 0.15
       freq_mask_ratio: 0.15
@@ -46,9 +46,11 @@ model:
     datasets:
       - class_name: src.data.asr.dataset.ASRDataset
         data_config_path: src/configs/data_configs/asr/validation.yaml
+        #data_config_path: src/configs/data_configs/asr/train.yaml
         tokenizer_model_path: tokenizers/from_libri_train_clean_100/model.model
 
         batch_parts:
+          #- name: train_clean_100
           - name: dev_clean
           - name: dev_other
           - name: test_clean
@@ -57,12 +59,12 @@ model:
         is_validation_set: true
         sr: *sr
 
-    batch_sizes: [4]
+    batch_sizes: [32]
     use_custom_batch_sampler: false
 
     dataloader:
       num_workers: 4
-      batch_size: 4
+      batch_size: 32
       shuffle: false
 
   net:
@@ -73,20 +75,33 @@ model:
       base_conformer:
         class_name: torchaudio.models.Conformer
         input_dim: 128
-        num_heads: 8
+        num_heads: 4
         ffn_dim: 128
-        num_layers: 10
-        depthwise_conv_kernel_size: 31
+        num_layers: 8
+        depthwise_conv_kernel_size: 9
 
     task_specific:
       - class_name: src.models.ctc_asr_head.CTC_ASR_HEAD
         tokenizer_model_path: tokenizers/from_libri_train_clean_100/model.model
-        input_dim: 128
+        decoder:
+          class_name: src.models.ctc_asr_head.LSTMDecoder
+          lstm:
+            class_name: torch.nn.LSTM
+            input_size: 128
+            hidden_size: 128
+            num_layers: 2
+            batch_first: true
+            bidirectional: false
+          linear:
+            class_name: torch.nn.Linear
+            in_features: 128
+            out_features: 129  # vocab_size + 1
+
         vocab_size: 128
 
   optimizer:
     class_name: torch.optim.AdamW
-    lr: &lr 1e-4
+    lr: &lr 1e-3
     weight_decay: 0.001
 
   lr_scheduler:
@@ -95,8 +110,8 @@ model:
     start_annealing: 10000
     max_steps: 70000
     exp_factor: -5
-    max_value: 1e-4
-    min_value: 5e-5
+    max_value: 1e-3
+    min_value: 1e-4
 
   weight_scheduler:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
@@ -109,8 +124,9 @@ model:
 
 checkpoints_saving:
   save_last: true
-  save_top_k: 3
-  monitor: "val/ds_id_0.dev_clean.WER"
+  save_top_k: 5
+  monitor: "val/ds_id_0.dev_clean.loss"
+  #monitor: "val/ds_id_0.train_clean_100.WER"
   mode: min
   every_n_epochs: &every_n_epochs 1
 

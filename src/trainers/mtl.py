@@ -26,17 +26,20 @@ class MTL(pl.LightningModule):
         self.features_extractor = load_class_by_args(cfg.features_extractor)
 
         self.net = load_class_by_args(cfg.net)
+        self.teacher_net = load_class_by_args(cfg.net)
         if "init_net" in cfg:
             state_dict_path = os.path.join(cfg.exp_dir, cfg.init_net)
             print(f"Load weights from: {state_dict_path}")
             load_state_dict(self.net, state_dict_path, "teacher_net.")
+            load_state_dict(self.net, state_dict_path, "teacher_net.")
+
+        assert self.cfg.ema_factor is not None
 
         self.train_dl = self.build_dataloader(cfg.train_ds) if "train_ds" in cfg else None
         self.val_dl = self.build_dataloader(cfg.val_ds) if "val_ds" in cfg else None
 
         self.clear_buffers()
-        
-        self.teacher_net = deepcopy(self.net)
+
         self.weight_scheduler = load_class_by_args(self.cfg.weight_scheduler)
 
         self.distillation_model = None
@@ -86,20 +89,19 @@ class MTL(pl.LightningModule):
             ema_params.data.mul_(alpha).add_(model_params.data, alpha=1 - alpha)
 
     def on_before_zero_grad(self, *args, **kwargs):
-        if self.cfg.ema_factor is not None:
-            self.update_ema(
-                self.cfg.ema_factor,
-                self.weight_scheduler.get_step_num(),
-                self.net,
-                self.teacher_net,
-            )
+        self.update_ema(
+            self.cfg.ema_factor,
+            self.weight_scheduler.get_step_num(),
+            self.net,
+            self.teacher_net,
+        )
 
     def training_step(self, batch, batch_indx):
         dataset_ids = list(range(len(self.train_dataloader().dataset.datasets)))
 
         losses = []
         cross_mean_teacher_losses = []
-        
+
         for dataset_id in dataset_ids:
             input_data = self.net.prepare_input_data(
                 task_id=dataset_id,

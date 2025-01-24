@@ -25,6 +25,7 @@ from torcheval.metrics import WordErrorRate
 
 
 class GreedyCTCDecoder(torch.nn.Module):
+
     def __init__(self, blank=0):
         super().__init__()
         self.blank = blank
@@ -37,19 +38,31 @@ class GreedyCTCDecoder(torch.nn.Module):
         return indices
 
 
+class LSTMDecoder(nn.Module):
+    
+    def __init__(self, lstm: dict, linear: dict):
+        super().__init__()
+        self.lstm = load_class_by_args(lstm)
+        self.linear = load_class_by_args(linear)
+
+    def forward(self, encoded):
+        # encoded: [B, T, F]
+        decoded, last_state = self.lstm(encoded)  # decoded: [B, T, F']
+        logits = self.linear(decoded)  # [B, T, vocab_size + 1]
+        log_probs = F.log_softmax(logits, dim=2)  # [B, T, vocab_size + 1]
+        return log_probs
+
+
 class CTC_ASR_HEAD(nn.Module):
 
-    def __init__(self, tokenizer_model_path, input_dim, vocab_size):
+    def __init__(self, tokenizer_model_path: str, decoder: dict, vocab_size: int):
         super().__init__()
         self.tokenizer_model_path = os.path.join(
             os.environ["ASR_DATA_ROOT_DIR"],
             tokenizer_model_path
         )
         self.tokenizer = spm.SentencePieceProcessor(model_file=self.tokenizer_model_path)
-        self.linear = nn.Sequential(
-            nn.Linear(input_dim, vocab_size + 1),
-            nn.LogSoftmax(dim=-1)
-        )
+        self.decoder = load_class_by_args(decoder)
         self.ctc_loss = nn.CTCLoss(blank=vocab_size, zero_infinity=True)
         self.ctc_decoder = GreedyCTCDecoder(blank=vocab_size)
 
@@ -88,7 +101,7 @@ class CTC_ASR_HEAD(nn.Module):
         tokens = torch.stack(batch["tokens"])                    # [batch_size, 1, T]
         tokens_length = torch.stack(batch["tokens_length"])      # [batch_size]
 
-        print(f"DEBUG prepare_input_data: {log_mel_spec.mean()}", flush=True)
+        # print(f"DEBUG prepare_input_data: {log_mel_spec.mean()}", flush=True)
 
         return {
             "x": log_mel_spec,
@@ -103,10 +116,10 @@ class CTC_ASR_HEAD(nn.Module):
         encoded = encoded.transpose(1, 2)  # [batch_size, T, C, F]
         batch_size, T = encoded.shape[:2]
         encoded = encoded.reshape(batch_size, T, -1)  # [batch_size, T, F']
-        log_probs = self.linear(encoded)  # [batch_size, T, vocab_size + 1]
+        log_probs = self.decoder(encoded)  # [batch_size, T, vocab_size + 1]
         log_probs = log_probs.transpose(0, 1)  # [T, batch_size, vocab_size + 1]
-        print(f"DEBUG predict_log_probs encoded: {encoded.mean()}", flush=True)
-        print(f"DEBUG predict_log_probs log_probs: {log_probs.mean()}", flush=True)
+        # print(f"DEBUG predict_log_probs encoded: {encoded.mean()}", flush=True)
+        # print(f"DEBUG predict_log_probs log_probs: {log_probs.mean()}", flush=True)
         return log_probs
 
     def calculate_loss(self, input_data, student_model_output, teacher_model_output, batch, weight, *args, **kwargs):
@@ -122,8 +135,8 @@ class CTC_ASR_HEAD(nn.Module):
         # tokens: [batch_size, 1, U]
         # tokens_length: [batch_size]
         
-        print(f"DEBUG calculate_loss encoded: {encoded.mean()}", flush=True)
-        print(f"DEBUG calculate_loss log_probs: {log_probs.mean()}", flush=True)
+        # print(f"DEBUG calculate_loss encoded: {encoded.mean()}", flush=True)
+        # print(f"DEBUG calculate_loss log_probs: {log_probs.mean()}", flush=True)
 
         tokens = tokens.squeeze(dim=1)  # [batch_size, U]
 
@@ -134,7 +147,7 @@ class CTC_ASR_HEAD(nn.Module):
             tokens_length
         )
         
-        print(f"DEBUG loss = {loss}", flush=True)
+        # print(f"DEBUG loss = {loss}", flush=True)
         
         if loss.isnan():
             print("=" * 100)
@@ -156,26 +169,37 @@ class CTC_ASR_HEAD(nn.Module):
 
         tokens = tokens.squeeze(dim=1)  # [batch_size, U]
 
+        loss = self.calculate_loss(input_data, model_output, model_output, batch, 0)
+
         return {
             "log_probs": log_probs,
             "tokens": tokens,
             "tokens_length": tokens_length,
-            "part_id": input_data["part_id"]
+            "part_id": input_data["part_id"],
+            "mel_spec_abs_path": batch["mel_spec_abs_path"],
+            "loss": loss.detach().cpu().item(),
+            "batch_size": tokens.shape[0],
         }
 
     def collect_validation_metrics(self, val_steps, dataset):
         val_datasets_list = dataset.get_parts_datasets_list()
-        
+
         val_datasets_part_names = dataset.get_parts_names()
         logs = {}
 
         for part_id, part_name in enumerate(val_datasets_part_names):
             wer_fn = WordErrorRate()
-            for val_step in val_steps:                
-                for tokens, log_probs, sample_part_id in zip(
+            total_size = 0
+            total_loss = 0
+            for val_step in val_steps:               
+                total_loss += val_step["loss"] * val_step["batch_size"]
+                total_size += val_step["batch_size"]
+ 
+                for tokens, log_probs, sample_part_id, mel_spec_abs_path in zip(
                     val_step["tokens"],
                     val_step["log_probs"],
-                    val_step["part_id"]
+                    val_step["part_id"],
+                    val_step["mel_spec_abs_path"]
                 ):
                     if part_id != sample_part_id:
                         continue
@@ -184,7 +208,15 @@ class CTC_ASR_HEAD(nn.Module):
                     predicted_text = self.tokenizer.decode(predicted_tokens.long().cpu().tolist())
                     wer_fn.update(predicted_text, target_text)
 
+                    # print("=" * 100)
+                    # print(mel_spec_abs_path)
+                    # print(f"target_text = {repr(target_text)}")
+                    # print(f"predicted_text = {repr(predicted_text)}")
+                    
+            total_loss = total_loss / (total_size + 1e-9)
+
             logs[f"{part_name}.WER"] = wer_fn.compute().item()
+            logs[f"{part_name}.loss"] = total_loss
 
         print(logs)
 
@@ -236,12 +268,13 @@ def main(args):
     print(model)
     batch = next(iter(model.train_dataloader()))
     # model.predict_step(batch, 0)
-    # model.training_step(batch, 0)
-    model.validation_step(batch, 0)
-    model.on_validation_epoch_end()
+    model.training_step(batch, 0)
+    # model.validation_step(batch, 0)
+    # model.on_validation_epoch_end()
 
 
 if __name__ == "__main__":
     args = parse_args()
     print(json.dumps(vars(args), indent=2))
-    debug(args)
+    # debug(args)
+    main(args)

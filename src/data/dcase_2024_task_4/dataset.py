@@ -43,8 +43,9 @@ class DCASE2024Task4PartDataset(Dataset):
             mel_specs_root = os.path.join(self.root, sub_part.mel_specs_dir)
 
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
-            df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)
-            df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
+            # df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)
+            # df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
+            df["duration"] = 10
 
             filenames = list(map(lambda f: os.path.join(self.root, sub_part.audio_dir, f), set(df["filename"])))
             filenames = list(sorted(filter(lambda f: os.path.exists(f), filenames)))
@@ -136,6 +137,8 @@ class DCASE2024Task4PartDataset(Dataset):
             for label_name in any_row["event_labels"].split(","):
                 label_id = self.label_name_to_id[label_name]
                 label[label_id, :] = 1
+
+            mask = label.squeeze(dim=1)  # [n_labels]
         elif self.type == "strong":
             label = torch.zeros(self.n_labels, out_frames).to(features.device).long()  # [n_labels, T]
             for row in self.sub_parts[sub_part_id]["filename_to_rows"][filename]:
@@ -146,8 +149,11 @@ class DCASE2024Task4PartDataset(Dataset):
                 qr = int(np.clip(np.round(row["offset"] / row["duration"] * out_frames), 0, out_frames - 1))
                 assert 0 <= ql <= qr < out_frames
                 label[label_id, ql: qr + 1] = 1
+
+            mask = (label.max(dim=1).values > 0).long()  # [n_labels]
         elif self.type == "unlabel":
             label = torch.zeros(self.n_labels, out_frames).to(features.device).long()  # [n_labels, T]
+            mask = torch.ones_like(label[:, 0])  # [b_labels]
         elif self.type == "pseudo_strong":
             pseudo_labels_full_path = os.path.join(self.sub_parts[sub_part_id]["pseudo_labels_root"], any_row["pseudo_strong_logits"])  # [T2, n_labels]
             pseudo_labels = torch.tensor(torch.load(pseudo_labels_full_path)).to(features)  # [T, n_labels]
@@ -157,6 +163,8 @@ class DCASE2024Task4PartDataset(Dataset):
             pseudo_labels = pseudo_labels.squeeze(dim=0)  # [n_labels, T]
             pseudo_labels = F.sigmoid(pseudo_labels)
             label = pseudo_labels
+            
+            mask = (pseudo_labels > 0.5).any(dim=1).long()  # [n_labels]
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
@@ -165,7 +173,9 @@ class DCASE2024Task4PartDataset(Dataset):
             "label": (label, COLLATE_TYPE.TORCH_PAD),                # [n_labels, T] or [n_labels, 1],
             "out_frames": (out_frames, COLLATE_TYPE.TORCH_NO_PAD),
             "part_id": (self.part_id, COLLATE_TYPE.TORCH_NO_PAD),
-            "filename": (abs_filename, COLLATE_TYPE.LIST_NO_PAD)
+            "filename": (abs_filename, COLLATE_TYPE.LIST_NO_PAD),
+            "mask": (mask.bool(), COLLATE_TYPE.LIST_NO_PAD),
+            "mix_duration_sec": (torch.tensor(any_row["duration"]), COLLATE_TYPE.TORCH_NO_PAD),
         }
 
         if "emb_filename" in any_row:

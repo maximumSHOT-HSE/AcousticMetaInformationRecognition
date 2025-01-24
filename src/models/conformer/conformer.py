@@ -5,6 +5,15 @@ from omegaconf import OmegaConf
 import json
 import os
 from src.utils import load_class_by_args, load_class_by_config
+import nemo.collections.asr as nemo_asr
+
+
+# https://github.com/NVIDIA/NeMo/blob/main/examples/asr/conf/conformer/conformer_ctc_bpe.yaml
+class ConformerNEMO(nn.Module):
+    
+    def __init__(self):
+        super().__init__()
+        self.conformer = nemo_asr.models.EncDecCTCModelBPE.from_pretrained("nvidia/stt_en_conformer_ctc_small")
 
 
 class Conformer(nn.Module):
@@ -23,6 +32,7 @@ class Conformer(nn.Module):
         # out: [batch_size, T, F']
         out = out.reshape(batch_size, T, C, F)
         out = out.transpose(1, 2)  # [batch_size, C, T, F]
+        print(f"DEBUG Conformer out: {out.mean()}", flush=True)
         return {
             "encoded": out,
             "encoded_length": out_length
@@ -39,10 +49,11 @@ def main(args):
     cfg = OmegaConf.load(args.config)
     cfg.model["exp_dir"] = os.path.dirname(args.config)
     model = load_class_by_config(cfg.model).net.common
-    x = torch.randn(4, 1, 943, 128)
-    lens = torch.tensor([875, 943, 930, 900]).long()
-    enc = model(x=x, length=lens)
-    print(enc)
+    print(model)
+    # x = torch.randn(4, 1, 943, 128)
+    # lens = torch.tensor([875, 943, 930, 900]).long()
+    # enc = model(x=x, length=lens)
+    # print(enc)
     # batch = next(iter(model.train_dataloader()))
     # model.predict_step(batch, 0)
     # model.training_step(batch, 0)
