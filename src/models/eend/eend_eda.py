@@ -45,9 +45,11 @@ class EEND_EDA(nn.Module):
         input_merge_type: str,
         lstm_encoder,
         lstm_decoder,
-        
+
         lambda_diar: float = 0.2,
-        lambda_exist: float = 0.2
+        lambda_exist: float = 0.2,
+        
+        mask_event_types: dict = None
     ):
         super().__init__()
         self.features_encoder = load_class_by_args(features_encoder)
@@ -67,6 +69,8 @@ class EEND_EDA(nn.Module):
 
         self.lambda_diar = lambda_diar
         self.lambda_exist = lambda_exist
+        
+        self.mask_event_types = mask_event_types
 
     def merge_input(self, x: torch.tensor, tcn_bottleneck_features: torch.tensor):
         # x: [B, T, F]
@@ -110,7 +114,6 @@ class EEND_EDA(nn.Module):
 
         attr_exist_prob = self.attr_linear(attr)  # [B, num_spk + 1, 1]
         attr_exist_prob = attr_exist_prob.squeeze(dim=2)  # [B, num_spk + 1]
-        attr_exist_prob[:, -1] = 0
 
         A = attr.transpose(1, 2)[:, :, :-1]  # [B, F, num_spk]
         diarization_matrix = torch.matmul(E, A)  # [B, T, num_spk]
@@ -189,15 +192,25 @@ class EEND_EDA(nn.Module):
         if mask is None:
             diarization_loss = self.pit_bce(diarization_matrix, label)
         else:
+            if self.mask_event_types is not None:
+                my_mask = torch.zeros_like(mask).to(mask)
+                for et in self.mask_event_types["mask_types"]:
+                    my_mask[:, et] = 1
+
+                mask &= my_mask
+
             num_spks = mask.long().sum(dim=1)  # [batch_size]
             diar_losses = []
             for i, (sample_diar_matrix, num_spk, sample_mask, sample_label) in enumerate(zip(
                 diarization_matrix, num_spks, mask, label
             )):
+                if self.mask_event_types is not None and \
+                    num_spk not in self.mask_event_types["avail_num_spks"]:
+                        continue
                 if num_spk == 0:
                     continue
-                tmp_x = sample_diar_matrix.unsqueeze(dim=0)[:, :num_spk, :]  # [1, num_spk, T]
-                tmp_y = sample_label[sample_mask].unsqueeze(dim=0)  # [1, num_spk, T]
+                # tmp_x = sample_diar_matrix.unsqueeze(dim=0)[:, :num_spk, :]  # [1, num_spk, T]
+                # tmp_y = sample_label[sample_mask].unsqueeze(dim=0)  # [1, num_spk, T]
                 # print(f"filename = {input_data['filename'][i]}")
                 # print(f"sample_mask = {sample_mask}")
                 # print(tmp_x.shape, tmp_y.shape)
@@ -219,6 +232,9 @@ class EEND_EDA(nn.Module):
                 )
                 diar_losses.append(sample_diar_loss)
 
+            if len(diar_losses) == 0:
+                diar_losses.append(torch.tensor(0.0).float())
+
             diarization_loss = torch.tensor(diar_losses).mean()
 
         exist_loss = torch.nn.functional.binary_cross_entropy(attr_exist_prob, attr_exist_label)
@@ -238,6 +254,8 @@ class EEND_EDA(nn.Module):
 
         assert abs(diarization_matrix.shape[2] - label.shape[2]) <= 1
         label = torch.nn.functional.interpolate(label, diarization_matrix.shape[2])  # [B, num_spk, T]
+
+        attr_exist_prob[:, -1] = 0
 
         return {
             "diarization_matrix": diarization_matrix,
@@ -262,7 +280,8 @@ class EEND_EDA(nn.Module):
             }
             sum_step_sizes = 0
             for val_step in val_steps:                
-                val_step_size = len(val_step["label"])
+                # val_step_size = len(val_step["label"])
+                val_step_size = 0
 
                 attr_exist_label = self.create_attr_exist_label(
                     val_step["mask"],
@@ -275,7 +294,7 @@ class EEND_EDA(nn.Module):
                     val_step["attr_exist_prob"],
                     attr_exist_label
                 )
-                
+
                 pred_n_spk = (val_step["attr_exist_prob"] > 0.5).long().argmin(dim=1)  # [batch_size]
                 
                 sum_step_losses["n_spk_dist"] += abs(target_n_spks - pred_n_spk).sum().item()
@@ -289,20 +308,31 @@ class EEND_EDA(nn.Module):
                     )[0].cpu().detach().sum().item()
 
                     sum_step_losses["DER"] += permutation_invariant_training(
-                        (val_step["diarization_matrix"] >= 0.5).long(),
+                        (val_step["diarization_matrix"] > 0.5).long(),
                         val_step["label"].long(),
                         calculate_diarization_error_rate,
                         mode="speaker-wise", eval_func="min"
                     )[0].cpu().detach().sum().item()
                 else:
+                    if self.mask_event_types is not None:
+                        my_mask = torch.zeros_like(val_step["mask"]).to(val_step["mask"])
+                        for et in self.mask_event_types["mask_types"]:
+                            my_mask[:, et] = 1
+
+                        val_step["mask"] &= my_mask
+
                     for sample_diar_matrix, num_spk, sample_mask, sample_label in zip(
                         val_step["diarization_matrix"],
                         val_step["mask"].long().sum(dim=1),  # [B]
                         val_step["mask"],
                         val_step["label"]
                     ):
+                        if self.mask_event_types is not None and \
+                            num_spk not in self.mask_event_types["avail_num_spks"]:
+                                continue
                         if num_spk == 0:
                             continue
+                        val_step_size += 1
                         sum_step_losses["BCE"] += permutation_invariant_training(
                             sample_diar_matrix.unsqueeze(dim=0)[:, :num_spk, :],  # [1, num_spk, T]
                             sample_label[sample_mask].unsqueeze(dim=0).float(),  # [1, num_spk, T]
@@ -310,7 +340,7 @@ class EEND_EDA(nn.Module):
                             mode="speaker-wise",
                             eval_func="min"
                         )[0].cpu().detach().sum().item()
-                        
+
                         sum_step_losses["DER"] += permutation_invariant_training(
                             (sample_diar_matrix.unsqueeze(dim=0)[:, :num_spk, :] > 0.5).long(),  # [1, num_spk, T]
                             (sample_label[sample_mask].unsqueeze(dim=0) > 0.5).long(),  # [1, num_spk, T]
@@ -334,7 +364,7 @@ class EEND_EDA(nn.Module):
         print(logs)
 
         return logs
-    
+
     def predict(self, model_output, batch, *args, **kwargs):
         return self.validate(model_output=model_output, batch=batch, *args, **kwargs)
         
@@ -357,7 +387,7 @@ def debug_var_sed(args):
     model = load_class_by_config(cfg.model)
     print(model)
     batch = next(iter(model.train_dataloader()))
-    # model.training_step(batch, 0)
+    model.training_step(batch, 0)
     model.validation_step(batch, 0)
     model.on_validation_epoch_end()
 
@@ -379,3 +409,4 @@ if __name__ == "__main__":
     print(json.dumps(vars(args), indent=2))
     # main(args)
     debug_var_sed(args)
+    print("OK", flush=True)

@@ -258,7 +258,7 @@ class MTL(pl.LightningModule):
                 self.val_steps_buffers[dataset_id].append(model_results)
 
     def on_validation_epoch_end(self):
-        if not self.trainer.sanity_checking:
+        if os.environ.get("DEBUG") or (not self.trainer.sanity_checking):
             logs = {}
             for dataset_id, val_steps in self.val_steps_buffers.items():
                 task_logs = self.teacher_net.collect_validation_metrics(

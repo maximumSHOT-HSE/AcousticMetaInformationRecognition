@@ -72,7 +72,7 @@ class CTC_ASR_HEAD(nn.Module):
         encoded_length: torch.tensor,
         *args, **kwargs
     ):
-        log_probs = self.predict_log_probs(encoded)  # [T, batch_size, vocab_size + 1]
+        log_probs = self.predict_log_probs(encoded, encoded_length)  # [T, batch_size, vocab_size + 1]
         return encoded, encoded_length, log_probs
 
     def take_log(self, mels):
@@ -111,12 +111,12 @@ class CTC_ASR_HEAD(nn.Module):
             "part_id": batch["part_id"]
         }
 
-    def predict_log_probs(self, encoded: torch.tensor):
+    def predict_log_probs(self, encoded: torch.tensor, encoded_length):
         # encoded: [batch_size, C, T, F]
         encoded = encoded.transpose(1, 2)  # [batch_size, T, C, F]
         batch_size, T = encoded.shape[:2]
         encoded = encoded.reshape(batch_size, T, -1)  # [batch_size, T, F']
-        log_probs = self.decoder(encoded)  # [batch_size, T, vocab_size + 1]
+        log_probs = self.decoder(encoded, encoded_length)  # [batch_size, T, vocab_size + 1]
         log_probs = log_probs.transpose(0, 1)  # [T, batch_size, vocab_size + 1]
         # print(f"DEBUG predict_log_probs encoded: {encoded.mean()}", flush=True)
         # print(f"DEBUG predict_log_probs log_probs: {log_probs.mean()}", flush=True)
@@ -269,8 +269,8 @@ def main(args):
     batch = next(iter(model.train_dataloader()))
     # model.predict_step(batch, 0)
     model.training_step(batch, 0)
-    # model.validation_step(batch, 0)
-    # model.on_validation_epoch_end()
+    model.validation_step(batch, 0)
+    model.on_validation_epoch_end()
 
 
 if __name__ == "__main__":

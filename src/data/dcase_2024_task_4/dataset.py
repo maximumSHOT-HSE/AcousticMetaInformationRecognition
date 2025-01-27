@@ -43,9 +43,11 @@ class DCASE2024Task4PartDataset(Dataset):
             mel_specs_root = os.path.join(self.root, sub_part.mel_specs_dir)
 
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
-            # df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)
-            # df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
-            df["duration"] = 10
+            if os.environ.get("DEBUG"):
+                df["duration"] = 10
+            else:
+                df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)
+                df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
 
             filenames = list(map(lambda f: os.path.join(self.root, sub_part.audio_dir, f), set(df["filename"])))
             filenames = list(sorted(filter(lambda f: os.path.exists(f), filenames)))
