@@ -43,7 +43,7 @@ class DCASE2024Task4PartDataset(Dataset):
             mel_specs_root = os.path.join(self.root, sub_part.mel_specs_dir)
 
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
-            if os.environ.get("DEBUG"):
+            if os.environ.get("DEBUG", False):
                 df["duration"] = 10
             else:
                 df = df[df.parallel_apply(lambda x: os.path.exists(os.path.join(audio_root, x["filename"])), axis=1)].reset_index(drop=True)

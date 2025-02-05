@@ -43,7 +43,8 @@ model:
       freq_mask_ratio: 0.15      
 
   task_mix:
-    type: nash
+    type: soft
+    probs: [0.4, 0.4, 0.1, 0.1]
 
   train_ds:
     datasets:
@@ -79,7 +80,20 @@ model:
         is_validation_set: false
         sr: *sr
 
-    batch_sizes: [12, 48, 12]
+      - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
+        data_config_path: src/configs/data_configs/speaker_diarization/libri3mix/train.yaml
+        out_n_frames_scale: *out_n_frames_scale
+
+        batch_parts:
+          - name: wav16k_min
+            batch_ratio: 0.5
+          - name: wav16k_min_clean
+            batch_ratio: 0.5
+
+        is_validation_set: false
+        sr: *sr
+
+    batch_sizes: [12, 48, 12, 12]
     use_custom_batch_sampler: true
 
     dataloader:
@@ -102,6 +116,17 @@ model:
 
       - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
         data_config_path: src/configs/data_configs/speaker_diarization/libri2mix/validation.yaml
+        out_n_frames_scale: *out_n_frames_scale
+
+        batch_parts:
+          - name: wav16k_min_clean
+          - name: wav16k_min
+
+        is_validation_set: true
+        sr: *sr
+
+      - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
+        data_config_path: src/configs/data_configs/speaker_diarization/libri3mix/validation.yaml
         out_n_frames_scale: *out_n_frames_scale
 
         batch_parts:
@@ -191,6 +216,34 @@ model:
         lambda_diar: 1.0
         lambda_exist: 0.0
 
+      - class_name: src.models.eend.eend_eda.EEND_EDA
+
+        features_encoder:
+          class_name: src.models.eend.eend_eda.FromCNNFeaturesTransformer
+
+        input_merge_type: enc  # cat | enc | tcn
+
+        lstm_encoder:
+          class_name: torch.nn.LSTM
+          input_size: 256
+          hidden_size: 256
+          num_layers: 3
+          bias: true
+          batch_first: true
+          bidirectional: false
+
+        lstm_decoder:
+          class_name: torch.nn.LSTM
+          input_size: 256
+          hidden_size: 256
+          num_layers: 3
+          bias: true
+          batch_first: true
+          bidirectional: false
+
+        lambda_diar: 1.0
+        lambda_exist: 0.0
+
   optimizer:
     class_name: torch.optim.AdamW
     lr: &lr 1e-3
@@ -200,7 +253,7 @@ model:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
     ramp_up_steps: 6500
     start_annealing: 10000
-    max_steps: 70000
+    max_steps: 300000
     exp_factor: -5
     max_value: 1e-3
     min_value: 5e-4
@@ -209,20 +262,20 @@ model:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
     ramp_up_steps: 6500
     start_annealing: 10000
-    max_steps: 70000
+    max_steps: 300000
     exp_factor: -5
     max_value: 1
     min_value: 0.5
 
 checkpoints_saving:
   save_last: true
-  save_top_k: 3
-  monitor: "val/ds_id_2.DER"
-  mode: min
+  save_top_k: 5
+  monitor: "val/ds_id_0.tot_accuracy_score"
+  mode: max
   every_n_epochs: &every_n_epochs 1
 
 trainer:
-  max_epochs: 300
+  max_epochs: 500
   accelerator: auto
   devices: 1
   check_val_every_n_epoch: *every_n_epochs
@@ -230,4 +283,4 @@ trainer:
   gradient_clip_val: 10
 
 logger:
-  exp_name: "UNIVERSAL_LOW_COMPLEXITY_AUDIO_ANALYSIS"
+  exp_name: "ASC_SED_DIAR2_DIAR3"

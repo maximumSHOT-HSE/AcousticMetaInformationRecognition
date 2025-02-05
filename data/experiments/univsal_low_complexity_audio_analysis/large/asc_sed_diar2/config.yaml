@@ -43,8 +43,8 @@ model:
       freq_mask_ratio: 0.15      
 
   task_mix:
-    type: nash
-    probs: [0.4, 0.4, 0.2]
+    type: soft
+    probs: [0.475, 0.475, 0.05]
 
   train_ds:
     datasets:
@@ -129,7 +129,7 @@ model:
       activation: relu
       conv_dropout: 0
       kernel_size: [3, 3, 3, 3, 3, 3, 3]
-      nb_filters: [32, 60, 60, 60, 128, 128, 256]
+      nb_filters: [64, 120, 120, 120, 256, 256, 512]
       pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
       normalization: batch
 
@@ -140,7 +140,7 @@ model:
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [256] 
+        channels: [512]
         kernel_size: []
         avg_kernel_size: []
         normalization: batch
@@ -151,7 +151,7 @@ model:
             eps: 1e-6
 
       - class_name: src.models.crnn.CRNN
-        channels: [256] 
+        channels: [512] 
         kernel_size: []
         avg_kernel_size: []
         median_filter_size: 7
@@ -173,8 +173,8 @@ model:
 
         lstm_encoder:
           class_name: torch.nn.LSTM
-          input_size: 256
-          hidden_size: 256
+          input_size: 512
+          hidden_size: 512
           num_layers: 3
           bias: true
           batch_first: true
@@ -182,8 +182,8 @@ model:
 
         lstm_decoder:
           class_name: torch.nn.LSTM
-          input_size: 256
-          hidden_size: 256
+          input_size: 512
+          hidden_size: 512
           num_layers: 3
           bias: true
           batch_first: true
@@ -201,7 +201,7 @@ model:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
     ramp_up_steps: 6500
     start_annealing: 10000
-    max_steps: 70000
+    max_steps: 300000
     exp_factor: -5
     max_value: 1e-3
     min_value: 5e-4
@@ -210,20 +210,20 @@ model:
     class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
     ramp_up_steps: 6500
     start_annealing: 10000
-    max_steps: 70000
+    max_steps: 300000
     exp_factor: -5
     max_value: 1
     min_value: 0.5
 
 checkpoints_saving:
   save_last: true
-  save_top_k: 3
-  monitor: "val/ds_id_2.DER"
-  mode: min
+  save_top_k: 5
+  monitor: "val/ds_id_0.tot_accuracy_score"
+  mode: max
   every_n_epochs: &every_n_epochs 1
 
 trainer:
-  max_epochs: 300
+  max_epochs: 500
   accelerator: auto
   devices: 1
   check_val_every_n_epoch: *every_n_epochs
@@ -231,4 +231,4 @@ trainer:
   gradient_clip_val: 10
 
 logger:
-  exp_name: "UNIVERSAL_LOW_COMPLEXITY_AUDIO_ANALYSIS"
+  exp_name: "ASC_SED_DIAR2_LARGE"

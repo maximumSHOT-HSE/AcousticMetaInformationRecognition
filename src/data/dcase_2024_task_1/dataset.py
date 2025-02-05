@@ -37,13 +37,16 @@ class DCASE2024Task1Dataset(Dataset):
             df = pd.read_csv(meta_info_tsv_path, sep="\t")
             audio_root = os.path.join(self.root, part.audio_dir)
             mel_specs_root = os.path.join(self.root, part.mel_specs_dir)
-            df = df[
-                df.parallel_apply(
-                    lambda x: os.path.exists(os.path.join(audio_root, x["filename"])),
-                    axis=1
-                )
-            ].reset_index(drop=True)
-            df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
+            if os.environ.get("DEBUG", False):
+                df["duration"] = 1
+            else:
+                df = df[
+                    df.parallel_apply(
+                        lambda x: os.path.exists(os.path.join(audio_root, x["filename"])),
+                        axis=1
+                    )
+                ].reset_index(drop=True)
+                df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=os.path.join(audio_root, x["filename"])), axis=1)
 
             self.parts.append({
                 "meta_info_tsv_path": meta_info_tsv_path,

@@ -43,8 +43,8 @@ model:
       freq_mask_ratio: 0.15      
 
   task_mix:
-    type: nash
-    probs: [0.4, 0.4, 0.2]
+    type: soft
+    probs: [0.475, 0.475, 0.05]
 
   train_ds:
     datasets:
@@ -129,7 +129,7 @@ model:
       activation: relu
       conv_dropout: 0
       kernel_size: [3, 3, 3, 3, 3, 3, 3]
-      nb_filters: [16, 30, 30, 30, 30, 30, 64]
+      nb_filters: [32, 60, 60, 60, 128, 128, 256]
       pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
       normalization: batch
 
@@ -140,7 +140,7 @@ model:
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [64] 
+        channels: [256] 
         kernel_size: []
         avg_kernel_size: []
         normalization: batch
@@ -151,7 +151,7 @@ model:
             eps: 1e-6
 
       - class_name: src.models.crnn.CRNN
-        channels: [64] 
+        channels: [256] 
         kernel_size: []
         avg_kernel_size: []
         median_filter_size: 7
@@ -173,18 +173,18 @@ model:
 
         lstm_encoder:
           class_name: torch.nn.LSTM
-          input_size: 64
-          hidden_size: 64
-          num_layers: 2
+          input_size: 256
+          hidden_size: 256
+          num_layers: 3
           bias: true
           batch_first: true
           bidirectional: false
 
         lstm_decoder:
           class_name: torch.nn.LSTM
-          input_size: 64
-          hidden_size: 64
-          num_layers: 2
+          input_size: 256
+          hidden_size: 256
+          num_layers: 3
           bias: true
           batch_first: true
           bidirectional: false

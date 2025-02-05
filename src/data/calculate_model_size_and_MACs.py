@@ -25,11 +25,24 @@ def parse_args():
 def main(args):
     cfg = OmegaConf.load(args.train_config_path)
     model = load_class_by_args(cfg.model.net)
+    print(model)
     # model.task_specific = nn.ModuleList([model.task_specific[0]])
     # print(model)
-    # nessi.get_model_size(model, "torch", (1, 1, 101, 128))
-    
-    net = model.task_specific[0].speech_separation_model
+    x = torch.randn((1, 1, 101, 128))
+    out = model.common(x=x)
+    # print(out["x"].shape)
+    # exit(0)
+    print("=" * 200)
+    nessi.get_model_size(model.common, "torch", (1, 1, 101, 128))
+    print("=" * 200)
+    nessi.get_model_size(model.task_specific[0], "torch", (1, 256, 25, 1))
+    print("=" * 200)
+    nessi.get_model_size(model.task_specific[1], "torch", (1, 256, 25, 1))
+    print("=" * 200)
+    nessi.get_model_size(model.task_specific[2], "torch", (1, 256, 25, 1))
+    print("=" * 200)
+
+    # net = model.task_specific[0].speech_separation_model
     # nessi.get_model_size(net, "torch", (1, 1, 16000))
 
     # net = model.task_specific[0].speaker_diarization_model

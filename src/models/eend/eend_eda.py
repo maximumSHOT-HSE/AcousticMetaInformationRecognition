@@ -129,7 +129,10 @@ class EEND_EDA(nn.Module):
         if len(batch["mel_spec"]) == 0:
             return
 
-        mask = torch.stack(batch["mask"]) if "mask" in batch else None  # [batch_size, n_labels]
+        if "mask" in batch and all([x is None for x in batch["mask"]]):
+            mask = None
+        else:
+            mask = torch.stack(batch["mask"]) if "mask" in batch else None  # [batch_size, n_labels]
 
         mix_duration_sec = torch.stack(batch["mix_duration_sec"])      # [batch_size]
 
@@ -148,7 +151,7 @@ class EEND_EDA(nn.Module):
             "num_spk": label.shape[1],
             "mix_duration_sec": mix_duration_sec,
             "mask": mask,
-            "filename": batch["filename"],
+            # "filename": batch["filename"],
         }
         
         # print("=" * 50)
@@ -300,6 +303,25 @@ class EEND_EDA(nn.Module):
                 sum_step_losses["n_spk_dist"] += abs(target_n_spks - pred_n_spk).sum().item()
 
                 if val_step["mask"] is None:
+                    val_step_size = len(val_step["label"])
+                    print("=" * 100)
+                    print("val_step_size", val_step_size)
+                    print("=" * 100)
+                    print(val_step["label"])
+                    print("=" * 100)
+                    print(val_step["diarization_matrix"])
+                    print(val_step["diarization_matrix"].min())
+                    print(val_step["diarization_matrix"].max())
+                    print(val_step["diarization_matrix"].shape)
+                    print(val_step["label"].shape)
+                    print("=" * 100)
+                    print(permutation_invariant_training(
+                        val_step["diarization_matrix"],
+                        val_step["label"],
+                        torch.nn.functional.binary_cross_entropy,
+                        mode="speaker-wise", eval_func="min"
+                    ))
+                    print("=" * 100)
                     sum_step_losses["BCE"] += permutation_invariant_training(
                         val_step["diarization_matrix"],
                         val_step["label"],
@@ -407,6 +429,6 @@ def main(args):
 if __name__ == "__main__":
     args = parse_args()
     print(json.dumps(vars(args), indent=2))
-    # main(args)
-    debug_var_sed(args)
+    main(args)
+    # debug_var_sed(args)
     print("OK", flush=True)
