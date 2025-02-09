@@ -46,3 +46,63 @@ parts:
       mel_spec: ../speech_separation/LibriMix/data/Libri2Mix/mel_specs/min/dev/s2/
     meta:
       rttm: LibriMix/metadata/LibriSpeech/dev_clean.rttm
+
+  sparse_0.2:
+    mix:
+      audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.2/wav16000/mix_clean/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.2/wav16000/mix_clean/
+    single:
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.2/wav16000/s1/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.2/wav16000/s1/
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.2/wav16000/s2/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.2/wav16000/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/test_clean.rttm
+
+  sparse_0.4:
+    mix:
+      audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.4/wav16000/mix_clean/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.4/wav16000/mix_clean/
+    single:
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.4/wav16000/s1/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.4/wav16000/s1/
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.4/wav16000/s2/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.4/wav16000/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/test_clean.rttm
+
+  sparse_0.6:
+    mix:
+      audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.6/wav16000/mix_clean/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.6/wav16000/mix_clean/
+    single:
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.6/wav16000/s1/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.6/wav16000/s1/
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.6/wav16000/s2/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.6/wav16000/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/test_clean.rttm
+
+  sparse_0.8:
+    mix:
+      audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.8/wav16000/mix_clean/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.8/wav16000/mix_clean/
+    single:
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.8/wav16000/s1/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.8/wav16000/s1/
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_0.8/wav16000/s2/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_0.8/wav16000/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/test_clean.rttm
+
+  sparse_1:
+    mix:
+      audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_1/wav16000/mix_clean/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_1/wav16000/mix_clean/
+    single:
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_1/wav16000/s1/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_1/wav16000/s1/
+    - audio: ../speech_separation/sparse_libri_mix/audio/test-clean/sparse_2_1/wav16000/s2/
+      mel_spec: ../speech_separation/sparse_libri_mix/mel_specs/test-clean/sparse_2_1/wav16000/s2/
+    meta:
+      rttm: LibriMix/metadata/LibriSpeech/test_clean.rttm

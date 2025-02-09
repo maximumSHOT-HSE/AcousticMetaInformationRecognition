@@ -30,8 +30,8 @@ class MTL(pl.LightningModule):
         if "init_net" in cfg:
             state_dict_path = os.path.join(cfg.exp_dir, cfg.init_net)
             print(f"Load weights from: {state_dict_path}")
-            load_state_dict(self.net, state_dict_path, "teacher_net.")
-            load_state_dict(self.net, state_dict_path, "teacher_net.")
+            load_state_dict(self.net, state_dict_path, "net.")
+            load_state_dict(self.teacher_net, state_dict_path, "teacher_net.")
 
         assert self.cfg.ema_factor is not None
 

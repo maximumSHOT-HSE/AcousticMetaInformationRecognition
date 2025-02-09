@@ -82,6 +82,7 @@ class Conformer(nn.Module):
         out = out.reshape(batch_size, T, C, F)
         out = out.transpose(1, 2)  # [batch_size, C, T, F]
         return {
+            "x": out,
             "encoded": out,
             "encoded_length": out_length
         }

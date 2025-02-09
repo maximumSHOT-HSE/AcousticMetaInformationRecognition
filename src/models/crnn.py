@@ -26,9 +26,12 @@ class CRNN(nn.Module):
         loss: dict = {},
         augs: dict = {},
         freeze: bool = False,
-        normalization: str = "batch"
+        normalization: str = "batch",
+        pooling=[]
     ):
         super().__init__()
+        
+        self.pool = nn.Sequential(*[nn.AvgPool2d((x, y)) for x, y in pooling])
 
         self.cnn = CNN(
             n_in_channel=channels[0],
@@ -67,6 +70,8 @@ class CRNN(nn.Module):
         """
         x: tensor of shape [batch_size, C, T, F]
         """
+ 
+        x = self.pool(x)
  
         x = self.cnn(x)["x"]  # [batch_size, C, T, F]
 

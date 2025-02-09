@@ -145,13 +145,16 @@ class CNNClassifier(nn.Module):
         avg_kernel_size: List[List[int]] = None,
         freeze: bool = False,
         augs: dict = {},
-        normalization: str = "batch"
+        normalization: str = "batch",
+        pooling=[]
     ):
         super().__init__()
         
         self.n_labels = n_labels
         self.use_embeddings = use_embeddings
         self.use_log_mel_spec_derivative_over_time = use_log_mel_spec_derivative_over_time
+
+        self.pool = nn.Sequential(*[nn.AvgPool2d((x, y)) for x, y in pooling])
 
         self.cnn = CNN(
             n_in_channel=channels[0],
@@ -183,6 +186,8 @@ class CNNClassifier(nn.Module):
         x: tensor of shape [batch_size, C, T, F]
         """
     
+        x = self.pool(x)
+
         x = self.cnn(x)["x"]  # [batch_size, C, T, F]
         x = x.mean(dim=-1)    # [batch_size, C, T]
 

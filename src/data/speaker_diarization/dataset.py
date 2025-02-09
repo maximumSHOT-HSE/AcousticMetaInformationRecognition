@@ -47,7 +47,8 @@ class SpeakerDiarizationPartDataset(Dataset):
         self.filenames = list(sorted(set.intersection(*([self.mix_filenames] + self.single_filenames))))
         print(f"Found {len(self.filenames)} filenames")
 
-        self.fid_to_speech_segments = self.parse_rttm(os.path.join(self.root, cfg["meta"]["rttm"]))
+        self.rttm_path = os.path.join(self.root, cfg["meta"]["rttm"])
+        self.fid_to_speech_segments = self.parse_rttm(self.rttm_path)
 
         self.features_extractor = features_extractor
         self.part_id = part_id
@@ -107,14 +108,32 @@ class SpeakerDiarizationPartDataset(Dataset):
         mel_spec_len = mix_mel_spec.shape[1]
         out_len = int(np.round(mel_spec_len / self.out_n_frames_scale))
         
+        if os.environ.get("VERBOSE", False):
+            print("=" * 100)
+            print(f"mix_duration = {mix_duration}")
+            print(f"mel_spec_len = {mel_spec_len}")
+            print(f"out_len = {out_len}")
+
         label = torch.zeros(n_spk, out_len).to(mix_mel_spec.device).long()
         for spk_id, (sap, fid) in enumerate(zip(single_audio_paths, fids)):
+            if os.environ.get("VERBOSE", False):
+                print(f"spk_id = {spk_id}")
+                print(f"sap = {sap}")
+                print(f"fid = {fid}")
+
             for l, r in self.fid_to_speech_segments[fid]:
+                if os.environ.get("VERBOSE", False):
+                    print(f"\t[{l} .. {r}]")
+
                 r = min(r, mix_duration)
                 if l > r:
                     continue
                 l_out = int(np.clip(np.round((l / mix_duration) * out_len), 0, out_len - 1))
                 r_out = int(np.clip(np.round((r / mix_duration) * out_len), 0, out_len - 1))
+
+                if os.environ.get("VERBOSE", False):
+                    print(f"\tout = [{l_out} .. {r_out}]")
+
                 if l_out <= r_out:
                     label[spk_id, l_out: r_out + 1] = 1
 
@@ -124,11 +143,25 @@ class SpeakerDiarizationPartDataset(Dataset):
             "mix": (mix_audio_features, COLLATE_TYPE.TORCH_PAD),
             "mix_duration_sec": (torch.tensor(mix_duration), COLLATE_TYPE.TORCH_NO_PAD),
             # "single": (single_audio_features, COLLATE_TYPE.TORCH_PAD),
-            "part_id": (self.part_id, COLLATE_TYPE.LIST_NO_PAD),
+            "part_id": (torch.tensor(self.part_id), COLLATE_TYPE.TORCH_NO_PAD),
             "mel_spec": (mix_mel_spec, COLLATE_TYPE.TORCH_PAD),
+            "mel_spec_length": (torch.tensor(mel_spec_len), COLLATE_TYPE.TORCH_NO_PAD),
             "label": (label, COLLATE_TYPE.TORCH_PAD),
             "overlap": (overlap, COLLATE_TYPE.TORCH_NO_PAD),
         }
+
+        if os.environ.get("VERBOSE", False):
+            print(f"mix_audio_full_path = {mix_audio_full_path}")
+            print(f"single_audio_paths = {single_audio_paths}")
+            print(f"overlap = {overlap}")
+            print(f"label = {label.shape}")
+            print(f"fids = {fids}")
+            print(f"rttm_path = {self.rttm_path}")
+            for i in range(label.shape[0]):
+                for j in range(label.shape[1]):
+                    print(label[i, j].item(), end="")
+                print()
+            print("=" * 100)
 
         return output
 

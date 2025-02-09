@@ -24,13 +24,15 @@ from src.metrics.der import calculate_diarization_error_rate
 
 class FromCNNFeaturesTransformer(nn.Module):
     
-    def __init__(self):
+    def __init__(self, pooling=[]):
         super().__init__()
-        
+        self.pool = nn.Sequential(*[nn.AvgPool2d((x, y)) for x, y in pooling])
+
     def forward(self, x: torch.tensor) -> torch.tensor:
         """
         x: [B, C, T, F]
         """
+        x = self.pool(x)
         x = x.transpose(1, 2)  # [B, T, C, F]
         B = x.shape[0]
         T = x.shape[1]
@@ -48,6 +50,8 @@ class EEND_EDA(nn.Module):
 
         lambda_diar: float = 0.2,
         lambda_exist: float = 0.2,
+        
+        median_filter_size: int = 1,
         
         mask_event_types: dict = None
     ):
@@ -71,6 +75,7 @@ class EEND_EDA(nn.Module):
         self.lambda_exist = lambda_exist
         
         self.mask_event_types = mask_event_types
+        self.median_filter_size = median_filter_size
 
     def merge_input(self, x: torch.tensor, tcn_bottleneck_features: torch.tensor):
         # x: [B, T, F]
@@ -145,15 +150,19 @@ class EEND_EDA(nn.Module):
 
         batch_size = label.shape[0]
 
+        mel_spec_length = torch.stack(batch["mel_spec_length"])  # [batch_size]
+
         input_data = {
             "x": log_mel_spec,
             "label": label,
             "num_spk": label.shape[1],
             "mix_duration_sec": mix_duration_sec,
             "mask": mask,
+            "length": mel_spec_length,
             # "filename": batch["filename"],
+            "part_id": torch.stack(batch["part_id"])
         }
-        
+
         # print("=" * 50)
         # print("filename:", input_data["filename"])
         # print("label sum  :", (input_data["label"] > 0.5).long().sum(dim=2)[0])
@@ -259,6 +268,7 @@ class EEND_EDA(nn.Module):
         label = torch.nn.functional.interpolate(label, diarization_matrix.shape[2])  # [B, num_spk, T]
 
         attr_exist_prob[:, -1] = 0
+        diarization_matrix = torch.tensor(median_filter(diarization_matrix.detach().cpu().numpy(), size=(1, 1, self.median_filter_size))).to(device=label.device)
 
         return {
             "diarization_matrix": diarization_matrix,
@@ -266,6 +276,7 @@ class EEND_EDA(nn.Module):
             "label": label,
             "mix_duration_sec": mix_duration_sec,
             "mask": mask,
+            "part_id": input_data["part_id"],
         }
 
     def collect_validation_metrics(self, val_steps, dataset):
@@ -282,72 +293,62 @@ class EEND_EDA(nn.Module):
                 "n_spk_dist": 0,
             }
             sum_step_sizes = 0
-            for val_step in val_steps:                
+            for val_step in val_steps:
+
+                part_mask = val_step["part_id"] == part_id
+                if part_mask.long().sum() == 0:
+                    continue
+                
+                print(f"DEBUG", part_mask)
+
                 # val_step_size = len(val_step["label"])
                 val_step_size = 0
 
                 attr_exist_label = self.create_attr_exist_label(
-                    val_step["mask"],
-                    val_step["attr_exist_prob"]
+                    val_step["mask"][part_mask] if val_step["mask"] is not None else None,
+                    val_step["attr_exist_prob"][part_mask]
                 )  # [batch_size, num_spk + 1]
 
                 target_n_spks = attr_exist_label.sum(dim=1)  # [batch_size]
 
                 sum_step_losses["n_spk_bce"] += F.binary_cross_entropy(
-                    val_step["attr_exist_prob"],
+                    val_step["attr_exist_prob"][part_mask],
                     attr_exist_label
                 )
 
-                pred_n_spk = (val_step["attr_exist_prob"] > 0.5).long().argmin(dim=1)  # [batch_size]
-                
+                pred_n_spk = (val_step["attr_exist_prob"][part_mask] > 0.5).long().argmin(dim=1)  # [batch_size]
+
                 sum_step_losses["n_spk_dist"] += abs(target_n_spks - pred_n_spk).sum().item()
 
                 if val_step["mask"] is None:
-                    val_step_size = len(val_step["label"])
-                    print("=" * 100)
-                    print("val_step_size", val_step_size)
-                    print("=" * 100)
-                    print(val_step["label"])
-                    print("=" * 100)
-                    print(val_step["diarization_matrix"])
-                    print(val_step["diarization_matrix"].min())
-                    print(val_step["diarization_matrix"].max())
-                    print(val_step["diarization_matrix"].shape)
-                    print(val_step["label"].shape)
-                    print("=" * 100)
-                    print(permutation_invariant_training(
-                        val_step["diarization_matrix"],
-                        val_step["label"],
-                        torch.nn.functional.binary_cross_entropy,
-                        mode="speaker-wise", eval_func="min"
-                    ))
-                    print("=" * 100)
+                    val_step_size = len(val_step["label"][part_mask])
+
                     sum_step_losses["BCE"] += permutation_invariant_training(
-                        val_step["diarization_matrix"],
-                        val_step["label"],
+                        val_step["diarization_matrix"][part_mask],
+                        val_step["label"][part_mask],
                         torch.nn.functional.binary_cross_entropy,
                         mode="speaker-wise", eval_func="min"
                     )[0].cpu().detach().sum().item()
 
                     sum_step_losses["DER"] += permutation_invariant_training(
-                        (val_step["diarization_matrix"] > 0.5).long(),
-                        val_step["label"].long(),
+                        (val_step["diarization_matrix"][part_mask] > 0.5).long(),
+                        val_step["label"][part_mask].long(),
                         calculate_diarization_error_rate,
                         mode="speaker-wise", eval_func="min"
                     )[0].cpu().detach().sum().item()
                 else:
                     if self.mask_event_types is not None:
-                        my_mask = torch.zeros_like(val_step["mask"]).to(val_step["mask"])
+                        my_mask = torch.zeros_like(val_step["mask"][part_mask]).to(val_step["mask"])
                         for et in self.mask_event_types["mask_types"]:
                             my_mask[:, et] = 1
 
-                        val_step["mask"] &= my_mask
+                        val_step["mask"][part_mask] &= my_mask
 
                     for sample_diar_matrix, num_spk, sample_mask, sample_label in zip(
-                        val_step["diarization_matrix"],
-                        val_step["mask"].long().sum(dim=1),  # [B]
-                        val_step["mask"],
-                        val_step["label"]
+                        val_step["diarization_matrix"][part_mask],
+                        val_step["mask"][part_mask].long().sum(dim=1),  # [B]
+                        val_step["mask"][part_mask],
+                        val_step["label"][part_mask]
                     ):
                         if self.mask_event_types is not None and \
                             num_spk not in self.mask_event_types["avail_num_spks"]:
@@ -371,17 +372,10 @@ class EEND_EDA(nn.Module):
                             eval_func="min"
                         )[0].cpu().detach().sum().item()
 
-                        # tmp_y = (sample_label[sample_mask].unsqueeze(dim=0) > 0.5).long()
-                        # for sample_id in range(tmp_y.shape[1]):
-                        #     for t in range(tmp_y.shape[2]):
-                        #         print(int(tmp_y[0, sample_id, t] > 0.5), end="")
-                        #     print()
-                        # exit(0)
-
                 sum_step_sizes += val_step_size
 
             for k, v in sum_step_losses.items():
-                logs[k] = v / (sum_step_sizes + 1e-9)
+                logs[f"{k}.{part_name}"] = v / (sum_step_sizes + 1e-9)
 
         print(logs)
 
@@ -419,10 +413,28 @@ def main(args):
     cfg.model["exp_dir"] = os.path.dirname(args.config)
     model = load_class_by_config(cfg.model)
     print(model)
-    batch = next(iter(model.train_dataloader()))
+    
+    # ts = []
+    # from tqdm import tqdm
+    # import matplotlib.pyplot as plt
+    # for batch in tqdm(model.train_dataloader()):
+    #     ts += torch.stack(batch["overlap"]).tolist()
+    # plt.cla()
+    # plt.clf()
+    # plt.hist(ts)
+    # plt.tight_layout()
+    # plt.savefig("tmp2.png")
+
+    # batch = next(iter(model.val_dataloader()))
     # model.predict_step(batch, 0)
     # model.training_step(batch, 0)
-    model.validation_step(batch, 0)
+    from tqdm import tqdm
+    for i, batch in tqdm(enumerate(model.val_dataloader())):
+        model.validation_step(batch, i)
+        # if i > 50:
+        #     break
+
+    # model.validation_step(batch, 0)
     model.on_validation_epoch_end()
 
 

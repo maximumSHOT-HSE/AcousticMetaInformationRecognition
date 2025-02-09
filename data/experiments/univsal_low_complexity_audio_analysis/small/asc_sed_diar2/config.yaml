@@ -140,7 +140,7 @@ model:
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [64 
+        channels: [64]
         kernel_size: []
         avg_kernel_size: []
         normalization: batch
