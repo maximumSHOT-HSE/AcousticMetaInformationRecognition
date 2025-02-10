@@ -110,7 +110,10 @@ class EEND_EDA(nn.Module):
         if mask is not None:
             num_spk = mask.sum(dim=1).max().item()
         else:
-            assert num_spk is not None
+            if "SET_NUM_SPK" in os.environ:
+                num_spk = int(os.environ["SET_NUM_SPK"])
+            else:
+                assert num_spk is not None
 
         attr, _ = self.lstm_decoder(
             torch.zeros(batch_size, num_spk + 1, F).to(E),
