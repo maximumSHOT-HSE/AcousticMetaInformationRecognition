@@ -135,7 +135,7 @@ model:
       conv_dropout: 0
       kernel_size: [3, 3, 3, 3, 3, 3, 3]
       nb_filters: [32, 64, 128, 256, 256, 512, 512]
-      pooling: [[2, 2], [2, 2]]
+      pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
       normalization: batch
 
     task_specific:
@@ -155,7 +155,7 @@ model:
             alpha: 0.3
             eps: 1e-6
 
-        pooling: [[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+        pooling: []
 
       - class_name: src.models.crnn.CRNN
         channels: [512]
@@ -170,13 +170,13 @@ model:
           batch_parts: *batch_parts_sed
 
         freeze: false
-        pooling: [[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+        pooling: []
       
       - class_name: src.models.eend.eend_eda.EEND_EDA
 
         features_encoder:
           class_name: src.models.eend.eend_eda.FromCNNFeaturesTransformer
-          pooling: [[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+          pooling: []
 
         input_merge_type: enc  # cat | enc | tcn
 
