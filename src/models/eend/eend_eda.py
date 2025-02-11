@@ -53,7 +53,9 @@ class EEND_EDA(nn.Module):
         
         median_filter_size: int = 1,
         
-        mask_event_types: dict = None
+        mask_event_types: dict = None,
+        
+        input_name: str = None,
     ):
         super().__init__()
         self.features_encoder = load_class_by_args(features_encoder)
@@ -76,6 +78,8 @@ class EEND_EDA(nn.Module):
         
         self.mask_event_types = mask_event_types
         self.median_filter_size = median_filter_size
+        
+        self.input_name = input_name
 
     def merge_input(self, x: torch.tensor, tcn_bottleneck_features: torch.tensor):
         # x: [B, T, F]
@@ -99,6 +103,9 @@ class EEND_EDA(nn.Module):
     ) -> torch.tensor:
         # x: [batch_size, C, T, F]
         # mask: [batch_size, n_labels]
+
+        if self.input_name is not None:
+            x = kwargs[self.input_name]
 
         input = self.merge_input(x, tcn_bottleneck_features)  # [B, C, T, F]
 

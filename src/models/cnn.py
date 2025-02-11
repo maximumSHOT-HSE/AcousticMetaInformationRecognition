@@ -124,13 +124,18 @@ class CNN(nn.Module):
         """
         # conv features
         # x = self.cnn(x)
-        for block in self.cnn:
+        result = {}
+        for i, block in enumerate(self.cnn):
             y = block(x)
             if x.shape == y.shape:
                 x = x + y
             else:
                 x = y
-        return {"x": x}
+
+            result[f"x_{i}"] = x
+
+        result["x"] = x
+        return result
 
 
 class CNNClassifier(nn.Module):
@@ -146,7 +151,8 @@ class CNNClassifier(nn.Module):
         freeze: bool = False,
         augs: dict = {},
         normalization: str = "batch",
-        pooling=[]
+        pooling=[],
+        input_name: str = None,
     ):
         super().__init__()
         
@@ -177,6 +183,7 @@ class CNNClassifier(nn.Module):
                 param.requires_grad = False
                 
         self.augs = augs
+        self.input_name = input_name
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         if self.freeze:
@@ -185,7 +192,10 @@ class CNNClassifier(nn.Module):
         """
         x: tensor of shape [batch_size, C, T, F]
         """
-    
+        
+        if self.input_name is not None:
+            x = kwargs[self.input_name]
+
         x = self.pool(x)
 
         x = self.cnn(x)["x"]  # [batch_size, C, T, F]

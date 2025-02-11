@@ -27,7 +27,8 @@ class CRNN(nn.Module):
         augs: dict = {},
         freeze: bool = False,
         normalization: str = "batch",
-        pooling=[]
+        pooling=[],
+        input_name: str = None,
     ):
         super().__init__()
         
@@ -62,6 +63,8 @@ class CRNN(nn.Module):
             self.eval()
             for param in self.parameters():
                 param.requires_grad = False
+                
+        self.input_name = input_name
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         if self.freeze:
@@ -70,6 +73,9 @@ class CRNN(nn.Module):
         """
         x: tensor of shape [batch_size, C, T, F]
         """
+ 
+        if self.input_name is not None:
+            x = kwargs[self.input_name]
  
         x = self.pool(x)
  
