@@ -26,12 +26,18 @@ class DCASE2024Task4PartDataset(Dataset):
         part_id: int = None,
         is_validation_set: bool = False,
         features_type: str = "mel_spec",  # mel_spec | wav
-        sr: int = 16_000
+        sr: int = 16_000,
+        labels_subset: list = None,
     ):
         super().__init__()
 
-        self.label_name_to_id = label_name_to_id
-        
+        self.labels_subset = labels_subset
+        self.labels_subset_mask = None
+        if labels_subset is not None:
+            self.labels_subset_mask = torch.zeros(len(label_name_to_id)).bool()
+            for l in labels_subset:
+                self.labels_subset_mask[label_name_to_id[l]] = True
+
         self.type = cfg.type
         self.root = os.environ["SED_DATA_ROOT_DIR"]
 
@@ -89,6 +95,9 @@ class DCASE2024Task4PartDataset(Dataset):
         self.is_validation_set = is_validation_set
         self.features_type = features_type
         self.sr = sr
+
+    def get_labels(self):
+        return list(self.labels_subset) if self.labels_subset is not None else self.labels
 
     def get_sub_part_id(self, idx):
         for i, sub_part in enumerate(self.sub_parts):
@@ -170,6 +179,15 @@ class DCASE2024Task4PartDataset(Dataset):
         else:
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
+        if self.labels_subset_mask is not None:
+            if os.environ.get("DEBUG", False):
+                print(f"DEBUG was = {label.shape} | mask = {self.labels_subset_mask}", flush=True)
+            
+            label = label[self.labels_subset_mask]
+            
+            if os.environ.get("DEBUG", False):
+                print(f"DEBUG now = {label.shape}", flush=True)
+
         output = {
             self.features_type: (features, COLLATE_TYPE.TORCH_PAD),  # [n_mels, T]
             "label": (label, COLLATE_TYPE.TORCH_PAD),                # [n_labels, T] or [n_labels, 1],
@@ -200,7 +218,8 @@ class DCASE2024Task4Dataset(Dataset):
         batch_parts,
         is_validation_set: bool = False,
         features_type: str = "mel_spec",
-        sr: int = 16_000
+        sr: int = 16_000,
+        labels_subset: list = None,
     ):
         super().__init__()
         self.features_extractor = features_extractor
@@ -224,7 +243,8 @@ class DCASE2024Task4Dataset(Dataset):
                     part_id=i,
                     is_validation_set=self.is_validation_set,
                     features_type=self.features_type,
-                    sr=self.sr
+                    sr=self.sr,
+                    labels_subset=labels_subset,
                 )
                 for i, batch_part in enumerate(self.batch_parts)
             ]

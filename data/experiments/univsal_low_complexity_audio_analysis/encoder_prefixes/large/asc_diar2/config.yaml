@@ -1,0 +1,200 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  distillation_model:
+    init_from: passt_b_f128_p16_s16_ap_459.epoch=31-step=372320.ckpt
+    max_weight: 1.0
+    net:
+      class_name: src.models.mtl.mtl_model.MTL_Model
+
+      common:
+        class_name: src.models.identity.Identity
+
+      task_specific:
+        - class_name: src.models.passt.PaSST
+          arch: passt_b_f128_p16_s16_ap_459
+          pretrained: true
+          n_classes: 10
+          in_channels: 1
+          fstride: 10
+          tstride: 1
+          input_fdim: 128
+          input_tdim: 99
+          u_patchout: 0
+          s_patchout_t: 0
+          s_patchout_f: 0
+
+  ema_factor: 0
+  out_n_frames_scale: &out_n_frames_scale 4.005
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15      
+
+  task_mix:
+    type: soft
+    probs: [0.8, 0.2]
+
+  train_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/train_split100.yaml
+        is_validation_set: false
+
+      - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
+        data_config_path: src/configs/data_configs/speaker_diarization/libri2mix/train.yaml
+        out_n_frames_scale: *out_n_frames_scale
+
+        batch_parts:
+          - name: wav16k_min
+            batch_ratio: 0.5
+          - name: wav16k_min_clean
+            batch_ratio: 0.5
+
+        is_validation_set: false
+        sr: *sr
+
+    batch_sizes: [12, 12]
+    use_custom_batch_sampler: true
+
+    dataloader:
+      num_workers: 4
+
+  val_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_1.dataset.DCASE2024Task1Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_1/validation.yaml
+        is_validation_set: true
+
+      - class_name: src.data.speaker_diarization.dataset.SpeakerDiarizationDataset
+        data_config_path: src/configs/data_configs/speaker_diarization/libri2mix/validation.yaml
+        out_n_frames_scale: *out_n_frames_scale
+
+        batch_parts:
+          - name: wav16k_min_clean
+          - name: wav16k_min
+          - name: sparse_0.2
+          - name: sparse_0.4
+          - name: sparse_0.6
+          - name: sparse_0.8
+          - name: sparse_1
+
+        is_validation_set: true
+        sr: *sr
+
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 12
+      shuffle: False
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: src.models.cnn.CNN
+
+      n_in_channel: 1
+      activation: relu
+      conv_dropout: 0
+      kernel_size: [3, 3, 3, 3, 3, 3, 3]
+      nb_filters: [32, 64, 128, 256, 256, 512, 512]
+      pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+      normalization: batch
+
+    task_specific:
+      - class_name: src.models.cnn.CNNClassifier
+
+        n_labels: 10
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+
+        channels: [512]
+        kernel_size: []
+        avg_kernel_size: []
+        normalization: batch
+        augs:
+          mixstyle:
+            p: 0.4
+            alpha: 0.3
+            eps: 1e-6
+
+        pooling: []
+
+      - class_name: src.models.eend.eend_eda.EEND_EDA
+
+        features_encoder:
+          class_name: src.models.eend.eend_eda.FromCNNFeaturesTransformer
+          pooling: []
+
+        input_merge_type: enc  # cat | enc | tcn
+
+        lstm_encoder:
+          class_name: torch.nn.LSTM
+          input_size: 512
+          hidden_size: 512
+          num_layers: 3
+          bias: true
+          batch_first: true
+          bidirectional: false
+
+        lstm_decoder:
+          class_name: torch.nn.LSTM
+          input_size: 512
+          hidden_size: 512
+          num_layers: 3
+          bias: true
+          batch_first: true
+          bidirectional: false
+
+        lambda_diar: 1.0
+        lambda_exist: 0.0
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-4
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: transformers.get_cosine_schedule_with_warmup
+    num_warmup_steps: 7000
+    num_training_steps: 70000
+
+  weight_scheduler: 
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 300000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 5
+  monitor: "val/ds_id_0.tot_accuracy_score"
+  mode: max
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 500
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 1
+  gradient_clip_val: 10
+
+logger:
+  exp_name: "ASC_SED_DIAR2_SMALL"

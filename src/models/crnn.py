@@ -12,6 +12,10 @@ import sed_scores_eval
 from sed_scores_eval import collar_based, intersection_based
 from src.data.augs import mixup
 import json
+import argparse
+from omegaconf import OmegaConf
+from src.utils import load_class_by_args, load_class_by_config
+import pandas as pd
 
 
 class CRNN(nn.Module):
@@ -256,14 +260,24 @@ class CRNN(nn.Module):
 
         for part_id, part_name in enumerate(val_datasets_part_names):
             ground_truth_tsv_path = val_datasets_list[part_id].sub_parts[0]["meta_info_tsv_path"]
+
             median_filter_size = self.median_filter_size
             with tempfile.TemporaryDirectory() as tmpdirname:
+                labels = val_datasets_list[part_id].get_labels()
+
+                tmp_df = pd.read_csv(ground_truth_tsv_path, sep="\t")
+                tmp_df = tmp_df[tmp_df.apply(lambda x: x["event_label"] in labels, axis=1)]
+                tmp_ground_truth_tsv_path = os.path.join(tmpdirname, "tmp_ground_truth_tsv_path.tsv")
+                tmp_df.to_csv(tmp_ground_truth_tsv_path, sep="\t", index=False)
+                avail_filenames = set(tmp_df["filename"])
+
                 durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
-                val_datasets_list[part_id] \
+                durations_df = val_datasets_list[part_id] \
                     .sub_parts[0]["df"][["filename", "duration"]] \
                     .drop_duplicates(subset=["filename"]) \
-                    .reset_index(drop=True) \
-                    .to_csv(durations_tsv_path, sep="\t", index=False)
+                    .reset_index(drop=True)
+                durations_df = durations_df[durations_df.apply(lambda x: x["filename"] in avail_filenames, axis=1)]
+                durations_df.to_csv(durations_tsv_path, sep="\t", index=False)
 
                 scores_dir = os.path.join(tmpdirname, "scores")
                 os.makedirs(scores_dir, exist_ok=True)
@@ -280,10 +294,10 @@ class CRNN(nn.Module):
                         arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
                         arrs.append(arr)
 
-                labels = val_datasets_list[part_id].labels
-
                 for i, arr in enumerate(arrs):
                     meta_info = val_datasets_list[part_id].get_meta_info(i)[0]  # any row
+                    if meta_info["filename"] not in avail_filenames:
+                        continue
                     T = arr.shape[0]
                     sed_scores_eval.io.write_sed_scores(
                         arr,
@@ -294,7 +308,7 @@ class CRNN(nn.Module):
 
                 psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
                     scores=scores_dir,
-                    ground_truth=ground_truth_tsv_path,
+                    ground_truth=tmp_ground_truth_tsv_path,
                     audio_durations=durations_tsv_path,
                     dtc_threshold=0.7,
                     gtc_threshold=0.7,
@@ -306,7 +320,7 @@ class CRNN(nn.Module):
 
                 collar_based_metrics = collar_based.reference.metrics(
                     scores=scores_dir,
-                    ground_truth=ground_truth_tsv_path,
+                    ground_truth=tmp_ground_truth_tsv_path,
                     threshold=0.5,
                     collar=0.2,
                     offset_collar_rate=0.2,
@@ -332,3 +346,27 @@ class CRNN(nn.Module):
         metrics_path = os.path.join(inference_dir, f"metrics.{dataset_id}.json")
         with open(metrics_path, "w") as fd:
             json.dump(metrics, fd, indent=2)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, required=True)
+    return parser.parse_args()
+
+
+def main(args):
+    cfg = OmegaConf.load(args.config)
+    cfg.model["exp_dir"] = os.path.dirname(args.config)
+    model = load_class_by_config(cfg.model)
+    print(model)
+    batch = next(iter(model.train_dataloader()))
+    model.training_step(batch, 0)
+    model.validation_step(batch, 0)
+    model.on_validation_epoch_end()
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    print(json.dumps(vars(args), indent=2))
+    main(args)
+    print("OK", flush=True)
