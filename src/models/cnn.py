@@ -11,6 +11,9 @@ from collections import defaultdict
 import os
 import pandas as pd
 import json
+import argparse
+from omegaconf import OmegaConf
+from src.utils import load_class_by_args, load_class_by_config
 
 
 class GLU(nn.Module):
@@ -51,7 +54,8 @@ class CNN(nn.Module):
         nb_filters=[64, 64, 64],
         pooling=[(1, 4), (1, 4), (1, 4)],
         normalization="batch",
-        freeze: bool = False
+        freeze: bool = False,
+        adapters: list = None,
     ):
         super(CNN, self).__init__()
 
@@ -109,9 +113,24 @@ class CNN(nn.Module):
             for param in self.parameters():
                 param.requires_grad = False
 
+        self.adapters = None
+        if adapters is not None:
+            self.adapters = nn.ModuleList([
+                load_class_by_args(adapter_cfg)
+                for adapter_cfg in adapters
+            ])
+            assert len(self.cnn) == len(self.adapters)
+        
+        print("=" * 100)
+        for name, param in self.named_parameters():
+            if param.requires_grad:
+                print(name)
+        print("=" * 100)
+
     def forward(self, x=None, *args, **kwargs):
         if self.freeze:
             self.eval()
+            self.adapters.train()
 
         """
         Forward step of the CNN module
@@ -126,11 +145,19 @@ class CNN(nn.Module):
         # x = self.cnn(x)
         result = {}
         for i, block in enumerate(self.cnn):
+            z = x
+
             y = block(x)
             if x.shape == y.shape:
                 x = x + y
             else:
                 x = y
+
+            if self.adapters is not None:
+                A = self.adapters[i](z)
+                if os.environ.get("DEBUG", False):
+                    print(f"apply adapter, z = {z.shape}, A = {A.shape}, x = {x.shape}")
+                x = x + A
 
             result[f"x_{i}"] = x
 
@@ -319,3 +346,30 @@ class CNNClassifier(nn.Module):
         df = pd.DataFrame.from_dict(data)
         print(df)
         df.to_csv(predictions_tsv_path, sep="\t", index=False)
+
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, required=True)
+    return parser.parse_args()
+
+
+def main(args):
+    cfg = OmegaConf.load(args.config)
+    cfg.model["exp_dir"] = os.path.dirname(args.config)
+    model = load_class_by_config(cfg.model)
+    print(model)
+
+    batch = next(iter(model.val_dataloader()))
+    # model.predict_step(batch, 0)
+    model.training_step(batch, 0)
+    # model.validation_step(batch, 0)
+    # model.on_validation_epoch_end()
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    print(json.dumps(vars(args), indent=2))
+    main(args)
+    print("OK", flush=True)

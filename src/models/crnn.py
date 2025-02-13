@@ -33,6 +33,7 @@ class CRNN(nn.Module):
         normalization: str = "batch",
         pooling=[],
         input_name: str = None,
+        fc_adapter: dict = None,
     ):
         super().__init__()
         
@@ -50,8 +51,7 @@ class CRNN(nn.Module):
 
         self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
         self.fc = nn.Sequential(
-            nn.Linear(2 * channels[-1], output_dimenstion),
-            nn.Identity() if loss.get("type") == "embeddings" else nn.Sigmoid()
+            nn.Linear(2 * channels[-1], output_dimenstion)
         )
 
         self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], output_dimenstion), nn.Softmax(dim=1))  # 1 is the time axis
@@ -60,19 +60,30 @@ class CRNN(nn.Module):
         self.median_filter_size = median_filter_size
         self.loss = loss
         self.augs = augs
-        
+
         self.freeze = freeze
         if self.freeze:
             print(f"FREEZE CRNN MODEL")
-            self.eval()
             for param in self.parameters():
                 param.requires_grad = False
-                
+
         self.input_name = input_name
+
+        self.fc_adapter = None
+        if fc_adapter is not None:
+            self.fc_adapter = load_class_by_args(fc_adapter)
+
+        print("=" * 100)
+        for name, param in self.named_parameters():
+            if param.requires_grad:
+                print(name)
+        print("=" * 100)
 
     def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         if self.freeze:
             self.eval()
+            self.rnn.train()
+            self.fc_adapter.train()
 
         """
         x: tensor of shape [batch_size, C, T, F]
@@ -88,11 +99,18 @@ class CRNN(nn.Module):
         x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
-        x = self.rnn(x)[0]
+        x = self.rnn(x)[0]  # [batch_size, T, F]
 
         strong_pred = self.fc(x)  # [batch_size, T, n_labels]
+        if self.fc_adapter is not None:
+            A = self.fc_adapter(x)
+            if os.environ.get("DEBUG", False):
+                print(f"APPLY FC ADA : x = {x.shape} | strong_pred = {strong_pred.shape} | A = {A.shape}")
+            strong_pred = strong_pred + A
+
+        strong_pred = F.sigmoid(strong_pred)
         strong_pred = torch.permute(strong_pred, (0, 2, 1))  # [batch_size, n_labels, T]
-        
+
         # self attention for weak predictions
         attn = self.attn_fc(x)  # [batch_size, T, n_labels]
         attn = torch.permute(attn, (0, 2, 1))  # [batch_size, n_labels, T]
@@ -266,17 +284,21 @@ class CRNN(nn.Module):
                 labels = val_datasets_list[part_id].get_labels()
 
                 tmp_df = pd.read_csv(ground_truth_tsv_path, sep="\t")
-                tmp_df = tmp_df[tmp_df.apply(lambda x: x["event_label"] in labels, axis=1)]
+                
+                exist_filenames = set(tmp_df[tmp_df.apply(lambda x: x["event_label"] in labels, axis=1)]["filename"])
+                tmp_df = tmp_df[tmp_df.apply(lambda x: x["event_label"] in labels or x["filename"] not in exist_filenames, axis=1)]
+                tmp_df["onset"] = tmp_df.apply(lambda x: x["onset"] if x["event_label"] in labels else 0.0, axis=1)
+                tmp_df["offset"] = tmp_df.apply(lambda x: x["offset"] if x["event_label"] in labels else 0.0, axis=1)
+                tmp_df["event_label"] = tmp_df.apply(lambda x: x["event_label"] if x["event_label"] in labels else labels[0], axis=1)
+                tmp_df = tmp_df.drop_duplicates()
                 tmp_ground_truth_tsv_path = os.path.join(tmpdirname, "tmp_ground_truth_tsv_path.tsv")
                 tmp_df.to_csv(tmp_ground_truth_tsv_path, sep="\t", index=False)
-                avail_filenames = set(tmp_df["filename"])
 
                 durations_tsv_path = os.path.join(tmpdirname, "durations.tsv")
                 durations_df = val_datasets_list[part_id] \
                     .sub_parts[0]["df"][["filename", "duration"]] \
                     .drop_duplicates(subset=["filename"]) \
                     .reset_index(drop=True)
-                durations_df = durations_df[durations_df.apply(lambda x: x["filename"] in avail_filenames, axis=1)]
                 durations_df.to_csv(durations_tsv_path, sep="\t", index=False)
 
                 scores_dir = os.path.join(tmpdirname, "scores")
@@ -296,8 +318,6 @@ class CRNN(nn.Module):
 
                 for i, arr in enumerate(arrs):
                     meta_info = val_datasets_list[part_id].get_meta_info(i)[0]  # any row
-                    if meta_info["filename"] not in avail_filenames:
-                        continue
                     T = arr.shape[0]
                     sed_scores_eval.io.write_sed_scores(
                         arr,
