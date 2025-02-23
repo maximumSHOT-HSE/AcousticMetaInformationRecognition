@@ -13,6 +13,7 @@ from torch.utils.data import WeightedRandomSampler
 import torch.nn.functional as F
 import torchaudio
 from src.data.collators import COLLATE_TYPE
+import random
 
 
 class DCASE2024Task4PartDataset(Dataset):
@@ -28,6 +29,7 @@ class DCASE2024Task4PartDataset(Dataset):
         features_type: str = "mel_spec",  # mel_spec | wav
         sr: int = 16_000,
         labels_subset: list = None,
+        filter_out_labels_subset: dict = None,
     ):
         super().__init__()
 
@@ -72,6 +74,31 @@ class DCASE2024Task4PartDataset(Dataset):
             if "pseudo_labels" in sub_part and sub_part.pseudo_labels is not None:
                 pseudo_labels_root = os.path.join(self.root, sub_part.pseudo_labels)
 
+            if filter_out_labels_subset is not None:
+                if filter_out_labels_subset["by"] == "pseudo_labels":
+                    positives, negatives = [], []
+                    for f in filenames:
+                        if self.check_labels_subset_by_pseudo_labels(f, filename_to_rows, pseudo_labels_root, filter_out_labels_subset["thr"]):
+                            positives.append(f)
+                        else:
+                            negatives.append(f)
+
+                    neg_ratio = filter_out_labels_subset.get("neg_ratio", 0.0)
+                    neg_size = int(neg_ratio * len(positives))
+                    neg_size = min(neg_size, len(negatives))
+                    
+                    random.shuffle(negatives)
+                    filenames = positives + negatives[:neg_size]
+
+                    print(f"Filtering: pos = {len(positives)}, neg = {len(negatives)}, neg_size = {neg_size}")
+                else:
+                    raise NotImplementedError(f"Unrecognized filter_out_labels_subset: {filter_out_labels_subset}")
+
+            filenames_set = set([os.path.basename(f) for f in filenames])
+            filename_to_rows = {k: v for k, v in filename_to_rows.items() if k in filenames_set}
+
+            print(f"Final number of files in sub_part [{sub_part}] : {len(filename_to_rows)}")
+
             self.sub_parts.append({
                 "meta_info_tsv_path": meta_info_tsv_path,
                 "df": df,
@@ -95,6 +122,20 @@ class DCASE2024Task4PartDataset(Dataset):
         self.is_validation_set = is_validation_set
         self.features_type = features_type
         self.sr = sr
+
+    def check_labels_subset_by_pseudo_labels(self, abs_filename, filename_to_rows, pseudo_labels_root, thr):
+        filename = os.path.basename(abs_filename)
+        any_row = filename_to_rows[filename][0]
+
+        pseudo_labels_full_path = os.path.join(pseudo_labels_root, any_row["pseudo_strong_logits"])  # [T2, n_labels]
+        pseudo_labels = torch.tensor(torch.load(pseudo_labels_full_path))  # [T, n_labels]
+        pseudo_labels = torch.transpose(pseudo_labels, 0, 1)  # [n_labels, T2]
+        pseudo_labels = pseudo_labels.unsqueeze(dim=0)  # [1, n_labels, T2]
+        pseudo_labels = pseudo_labels.squeeze(dim=0)  # [n_labels, T]
+        pseudo_labels = F.sigmoid(pseudo_labels)        
+        mask = pseudo_labels.mean(dim=1) > thr  # [n_labels]
+
+        return (mask & self.labels_subset_mask).any().item()
 
     def get_labels(self):
         return list(self.labels_subset) if self.labels_subset is not None else self.labels
@@ -129,12 +170,6 @@ class DCASE2024Task4PartDataset(Dataset):
             features_full_path = os.path.join(self.sub_parts[sub_part_id]["audio_root"], any_row["filename"])
             features, orig_sr = torchaudio.load(features_full_path)  # [n_channels, T]
             features = torchaudio.functional.resample(features, orig_freq=orig_sr, new_freq=self.sr)  # [n_channels, T]
-
-            # min_value = features.min()
-            # max_value = features.max()
-            # features = (features - min_value) / (max_value - min_value + 1e-9)
-            # features = features * 2 - 1
-
             features = features[0].unsqueeze(dim=0)  # [1, T]
         else:
             raise Exception(f"Unrecofnized features type: {self.features_type}")
@@ -180,13 +215,7 @@ class DCASE2024Task4PartDataset(Dataset):
             raise ValueError(f"Can not recognize dataset type = {self.type}")
 
         if self.labels_subset_mask is not None:
-            if os.environ.get("DEBUG", False):
-                print(f"DEBUG was = {label.shape} | mask = {self.labels_subset_mask}", flush=True)
-            
             label = label[self.labels_subset_mask]
-            
-            if os.environ.get("DEBUG", False):
-                print(f"DEBUG now = {label.shape}", flush=True)
 
         output = {
             self.features_type: (features, COLLATE_TYPE.TORCH_PAD),  # [n_mels, T]
@@ -198,11 +227,24 @@ class DCASE2024Task4PartDataset(Dataset):
             "mix_duration_sec": (torch.tensor(any_row["duration"]), COLLATE_TYPE.TORCH_NO_PAD),
         }
 
-        if "emb_filename" in any_row:
-            embeddings_full_path = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], any_row["emb_filename"])
+        if self.sub_parts[sub_part_id]["embeddings_root"] is not None:
+            embeddings_full_path = os.path.join(self.sub_parts[sub_part_id]["embeddings_root"], os.path.splitext(any_row["filename"])[0] + ".pt")
             embeddings = torch.load(embeddings_full_path)  # [T, F]
             embeddings = torch.transpose(embeddings, 0, 1)  # [F, T]
             output["embeddings"] = (embeddings, COLLATE_TYPE.TORCH_PAD)  # [F, T]
+
+        if "onset" in any_row:
+            label = torch.zeros(self.n_labels, out_frames).to(features.device).long()  # [n_labels, T]
+            for row in self.sub_parts[sub_part_id]["filename_to_rows"][filename]:
+                label_id = self.label_name_to_id.get(row["event_label"], None)
+                if label_id is None:
+                    continue
+                ql = int(np.clip(np.round(row["onset"] / row["duration"] * out_frames), 0, out_frames - 1))
+                qr = int(np.clip(np.round(row["offset"] / row["duration"] * out_frames), 0, out_frames - 1))
+                assert 0 <= ql <= qr < out_frames
+                label[label_id, ql: qr + 1] = 1
+            
+            output["real_label"] = (label, COLLATE_TYPE.TORCH_PAD)
 
         return output
 
@@ -220,6 +262,7 @@ class DCASE2024Task4Dataset(Dataset):
         features_type: str = "mel_spec",
         sr: int = 16_000,
         labels_subset: list = None,
+        filter_out_labels_subset: dict = None,
     ):
         super().__init__()
         self.features_extractor = features_extractor
@@ -245,6 +288,7 @@ class DCASE2024Task4Dataset(Dataset):
                     features_type=self.features_type,
                     sr=self.sr,
                     labels_subset=labels_subset,
+                    filter_out_labels_subset=filter_out_labels_subset,
                 )
                 for i, batch_part in enumerate(self.batch_parts)
             ]

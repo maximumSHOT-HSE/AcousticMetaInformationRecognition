@@ -15,7 +15,7 @@ parts:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/train/strong_label_real
         mel_specs_dir:  desed_v3/out/mel_specs/train/strong_label_real
-        embeddings_dir: null
+        embeddings_dir: desed_v3/out/beats_embeddings/train/strong_label_real
         meta:           external_solutions/top_01.cpjku/pseudo-labels/parsed/strong_train/manifest.tsv
         pseudo_labels:  external_solutions/top_01.cpjku/pseudo-labels/parsed/strong_train
 
@@ -25,7 +25,7 @@ parts:
     sub_parts:
       - audio_dir:      desed_v3/out/dcase_synth/audio/train/synthetic21_train/soundscapes
         mel_specs_dir:  desed_v3/out/dcase_synth/mel_specs/train/synthetic21_train/soundscapes
-        embeddings_dir: null
+        embeddings_dir: desed_v3/out/dcase_synth/beats_embeddings/train/synthetic21_train/soundscapes
         meta:           external_solutions/top_01.cpjku/pseudo-labels/parsed/synth_train/manifest.tsv
         pseudo_labels:  external_solutions/top_01.cpjku/pseudo-labels/parsed/synth_train
 
@@ -35,7 +35,7 @@ parts:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/train/weak
         mel_specs_dir:  desed_v3/out/mel_specs/train/weak
-        embeddings_dir: null
+        embeddings_dir: desed_v3/out/beats_embeddings/train/weak
         meta:           external_solutions/top_01.cpjku/pseudo-labels/parsed/weak_train/manifest.tsv
         pseudo_labels:  external_solutions/top_01.cpjku/pseudo-labels/parsed/weak_train
 
@@ -45,7 +45,7 @@ parts:
     sub_parts:
       - audio_dir:      desed_v3/out/audio/train/unlabel_in_domain
         mel_specs_dir:  desed_v3/out/mel_specs/train/unlabel_in_domain
-        embeddings_dir: null
+        embeddings_dir: desed_v3/out/beats_embeddings/train/unlabel_in_domain
         meta:           external_solutions/top_01.cpjku/pseudo-labels/parsed/unlabeled/manifest.tsv
         pseudo_labels:  external_solutions/top_01.cpjku/pseudo-labels/parsed/unlabeled
 

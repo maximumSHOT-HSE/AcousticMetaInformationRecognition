@@ -23,6 +23,8 @@ class CRNN(nn.Module):
     def __init__(
         self,
         channels: List[int] = None,
+        rnn_input_size: int = None,
+        rnn_hidden_size: int = None,
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
         output_dimenstion: int = 10,
@@ -34,6 +36,8 @@ class CRNN(nn.Module):
         pooling=[],
         input_name: str = None,
         fc_adapter: dict = None,
+        inject_embeddings: dict = None,
+        inject_emb_db: dict = None,
     ):
         super().__init__()
         
@@ -48,13 +52,22 @@ class CRNN(nn.Module):
             pooling=avg_kernel_size,
             normalization=normalization
         )
+        
+        self.rnn_input_size = rnn_input_size if rnn_input_size is not None else channels[-1]
+        self.rnn_hidden_size = rnn_hidden_size if rnn_hidden_size is not None else channels[-1]
 
-        self.rnn = nn.GRU(input_size=channels[-1], hidden_size=channels[-1], num_layers=2, batch_first=True, bidirectional=True)
+        self.rnn = nn.GRU(
+            input_size=self.rnn_input_size,
+            hidden_size=self.rnn_hidden_size,
+            num_layers=2,
+            batch_first=True,
+            bidirectional=True
+        )
         self.fc = nn.Sequential(
-            nn.Linear(2 * channels[-1], output_dimenstion)
+            nn.Linear(2 * self.rnn_hidden_size, output_dimenstion)
         )
 
-        self.attn_fc = nn.Sequential(nn.Linear(2 * channels[-1], output_dimenstion), nn.Softmax(dim=1))  # 1 is the time axis
+        self.attn_fc = nn.Sequential(nn.Linear(2 * self.rnn_hidden_size, output_dimenstion), nn.Softmax(dim=1))  # 1 is the time axis
 
         self.output_dimenstion = output_dimenstion
         self.median_filter_size = median_filter_size
@@ -73,13 +86,19 @@ class CRNN(nn.Module):
         if fc_adapter is not None:
             self.fc_adapter = load_class_by_args(fc_adapter)
 
+        self.inject_embeddings = inject_embeddings
+
+        self.emb_db = None
+        if inject_emb_db:
+            self.emb_db = load_class_by_args(inject_emb_db)
+
         print("=" * 100)
         for name, param in self.named_parameters():
             if param.requires_grad:
                 print(name)
         print("=" * 100)
 
-    def forward(self, x: torch.tensor = None, *args, **kwargs) -> torch.tensor:
+    def forward(self, x: torch.tensor = None, embeddings: torch.tensor = None, *args, **kwargs) -> torch.tensor:
         if self.freeze:
             self.eval()
             self.rnn.train()
@@ -87,6 +106,7 @@ class CRNN(nn.Module):
 
         """
         x: tensor of shape [batch_size, C, T, F]
+        embeddings: [batch_size, F, T]
         """
  
         if self.input_name is not None:
@@ -98,6 +118,29 @@ class CRNN(nn.Module):
 
         x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
+
+        assert int(self.inject_embeddings is not None) + int(self.emb_db is not None) <= 1
+
+        if self.inject_embeddings is not None:
+            T = x.shape[1]
+            
+            if "pref" in self.inject_embeddings:
+                embeddings = embeddings[:, :self.inject_embeddings["pref"], :]  # [batch_size, F, T]
+            
+            if "stride" in self.inject_embeddings:
+                embeddings = embeddings[:, :, ::self.inject_embeddings["stride"]]
+
+            embeddings = F.interpolate(embeddings, size=T)  # [batch_size, F, T]
+            embeddings = embeddings.transpose(1, 2)  # [batch_size, T, F]
+            x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F]
+
+        if self.emb_db is not None:
+            T = x.shape[1]
+            embeddings = self.emb_db(x)  # [batch_size, T, F]
+            embeddings = embeddings.transpose(1, 2)  # [batch_size, F, T]
+            embeddings = F.interpolate(embeddings, size=T)  # [batch_size, F, T]
+            embeddings = embeddings.transpose(1, 2)  # [batch_size, T, F]
+            x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F]
 
         x = self.rnn(x)[0]  # [batch_size, T, F]
 
@@ -212,12 +255,15 @@ class CRNN(nn.Module):
             else:
                 raise ValueError(f"Unrecognized supervised loss type: {supervised_loss_type}")
 
-            teacher_pred_strong, teacher_pred_weak = teacher_model_output
-            
-            self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
-            self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
-            self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
-            
+            if self.loss.max_weight > 0:
+                teacher_pred_strong, teacher_pred_weak = teacher_model_output
+                
+                self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
+                self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
+                self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
+            else:
+                self_supervised_loss = torch.tensor(0.0).to(student_supervised_loss)
+
             loss = student_supervised_loss + self_supervised_loss * weight * self.loss.max_weight
         elif self.loss.type == "embeddings":
             strong_pred, _ = student_model_output  # [batch_size, emb_dim, T_out]
@@ -325,6 +371,9 @@ class CRNN(nn.Module):
                         timestamps=np.arange(T + 1) * meta_info["duration"] / T,
                         event_classes=labels
                     )
+                
+                if os.environ.get("DEBUG", False):
+                    torch.save(arrs, f"arrs.{part_name}.ckpt")
 
                 psds1, single_class_psds, psd_roc, single_class_psd_rocs = intersection_based.psds(
                     scores=scores_dir,
@@ -338,10 +387,20 @@ class CRNN(nn.Module):
                 )
                 logs[f"psds1_median_filter_size.{part_name}"] = psds1
 
+                f_best, p_best, r_best, thresholds_best, stats_best = collar_based.best_fscore(
+                    scores=scores_dir,
+                    ground_truth=tmp_ground_truth_tsv_path,
+                    onset_collar=0.2,
+                    offset_collar=0.2,
+                    offset_collar_rate=0.2,
+                    time_decimals=5,
+                )
+
                 collar_based_metrics = collar_based.reference.metrics(
                     scores=scores_dir,
                     ground_truth=tmp_ground_truth_tsv_path,
-                    threshold=0.5,
+                    # threshold=0.5,
+                    threshold=thresholds_best,
                     collar=0.2,
                     offset_collar_rate=0.2,
                 )
@@ -382,7 +441,7 @@ def main(args):
     batch = next(iter(model.train_dataloader()))
     model.training_step(batch, 0)
     model.validation_step(batch, 0)
-    model.on_validation_epoch_end()
+    # model.on_validation_epoch_end()
 
 
 if __name__ == "__main__":
