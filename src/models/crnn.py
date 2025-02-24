@@ -38,6 +38,7 @@ class CRNN(nn.Module):
         fc_adapter: dict = None,
         inject_embeddings: dict = None,
         inject_emb_db: dict = None,
+        inject_embedder: dict = None,
     ):
         super().__init__()
         
@@ -92,6 +93,10 @@ class CRNN(nn.Module):
         if inject_emb_db:
             self.emb_db = load_class_by_args(inject_emb_db)
 
+        self.embedder = None
+        if inject_embedder:
+            self.embedder = load_class_by_args(inject_embedder)
+
         print("=" * 100)
         for name, param in self.named_parameters():
             if param.requires_grad:
@@ -108,6 +113,8 @@ class CRNN(nn.Module):
         x: tensor of shape [batch_size, C, T, F]
         embeddings: [batch_size, F, T]
         """
+
+        output = {}
  
         if self.input_name is not None:
             x = kwargs[self.input_name]
@@ -119,7 +126,10 @@ class CRNN(nn.Module):
         x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
-        assert int(self.inject_embeddings is not None) + int(self.emb_db is not None) <= 1
+        assert \
+            int(self.inject_embeddings is not None) + \
+            int(self.emb_db is not None) + \
+            int(self.embedder is not None) <= 1
 
         if self.inject_embeddings is not None:
             T = x.shape[1]
@@ -140,6 +150,11 @@ class CRNN(nn.Module):
             embeddings = embeddings.transpose(1, 2)  # [batch_size, F, T]
             embeddings = F.interpolate(embeddings, size=T)  # [batch_size, F, T]
             embeddings = embeddings.transpose(1, 2)  # [batch_size, T, F]
+            x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F]
+
+        if self.embedder is not None:
+            embeddings = self.embedder(x)  # [batch_size, T, F]
+            output["embedder_output"] = embeddings
             x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F]
 
         x = self.rnn(x)[0]  # [batch_size, T, F]
@@ -163,7 +178,10 @@ class CRNN(nn.Module):
             strong_pred = torch.clamp(strong_pred, min=0, max=1)  # [batch_size, n_labels, T]
             weak_pred = torch.clamp(weak_pred, min=0, max=1)  # [batch_size, n_labels]
 
-        return strong_pred, weak_pred
+        output["strong_pred"] = strong_pred
+        output["weak_pred"] = weak_pred
+
+        return output
 
     def take_log(self, mels):
         return (mels + 1e-5).log()
@@ -215,9 +233,8 @@ class CRNN(nn.Module):
             return torch.tensor(0.0)
 
         if self.loss.type == "bce":
-            strong_pred, _ = student_model_output  # [batch_size, n_labels, T]
             loss = F.binary_cross_entropy(
-                input=strong_pred,
+                input=student_model_output["strong_pred"],  # [batch_size, n_labels, T]
                 target=label
             )
         elif self.loss.type == "mean_teacher":
@@ -239,7 +256,8 @@ class CRNN(nn.Module):
             labels_weak = label[weak_mask][:, :, 0]  # [batch_size, n_labels]
             labels_strong = label[strong_mask]        # [batch_size, n_labels, T_out]
         
-            student_pred_strong, student_pred_weak = student_model_output
+            student_pred_strong = student_model_output["strong_pred"]
+            student_pred_weak = student_model_output["weak_pred"]
             
             supervised_loss_type = self.loss.get("supervised_loss_type", "labeled")
             if supervised_loss_type == "labeled":
@@ -256,17 +274,30 @@ class CRNN(nn.Module):
                 raise ValueError(f"Unrecognized supervised loss type: {supervised_loss_type}")
 
             if self.loss.max_weight > 0:
-                teacher_pred_strong, teacher_pred_weak = teacher_model_output
-                
+                teacher_pred_strong = teacher_model_output["strong_pred"]
+                teacher_pred_weak = teacher_model_output["weak_pred"]
+
                 self_supervised_strong_loss = F.mse_loss(input=student_pred_strong, target=teacher_pred_strong)
                 self_supervised_weak_loss = F.mse_loss(input=student_pred_weak, target=teacher_pred_weak)
                 self_supervised_loss = self_supervised_strong_loss + self_supervised_weak_loss
             else:
                 self_supervised_loss = torch.tensor(0.0).to(student_supervised_loss)
 
-            loss = student_supervised_loss + self_supervised_loss * weight * self.loss.max_weight
+            embedder_loss = torch.tensor(0.0).to(student_supervised_loss)
+            if self.embedder is not None:
+                embedder_loss = self.embedder.calculate_loss(
+                    student_model_output["embedder_output"],
+                    input_data["embeddings"],
+                )
+
+            print(f"self_supervised_loss = {self_supervised_loss}")
+            print(f"embedder_loss = {embedder_loss}")
+
+            loss = student_supervised_loss + \
+                self_supervised_loss * weight * self.loss.max_weight + \
+                embedder_loss
         elif self.loss.type == "embeddings":
-            strong_pred, _ = student_model_output  # [batch_size, emb_dim, T_out]
+            strong_pred = student_model_output["strong_pred"]  # [batch_size, emb_dim, T_out]
             target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]
             target_embeddings = F.interpolate(target_embeddings, size=strong_pred.shape[-1])  # [batch_size, emb_dim, T_out]
             loss = F.mse_loss(input=strong_pred, target=target_embeddings)
@@ -276,12 +307,15 @@ class CRNN(nn.Module):
         return loss
     
     def calculate_distillation_loss(self, student_model_output, teacher_model_output):
-        student_strong_pred, _ = student_model_output
-        teacher_strong_pred, _ = teacher_model_output
-        return F.mse_loss(input=student_strong_pred, target=teacher_strong_pred)
+        student_strong_pred = student_model_output["strong_pred"]
+        teacher_strong_pred = teacher_model_output["strong_pred"]
+        return F.mse_loss(
+            input=student_strong_pred,
+            target=teacher_strong_pred
+        )
 
     def validate(self, model_output, batch, input_data, *args, **kwargs):
-        strong_pred, _ = model_output  # [batch_size, n_labels, T]
+        strong_pred = model_output["strong_pred"]  # [batch_size, n_labels, T]
         
         if self.loss.type == "embeddings":
             target_embeddings = input_data["embeddings"]  # [batch_size, emd_dim, T_emb_out]

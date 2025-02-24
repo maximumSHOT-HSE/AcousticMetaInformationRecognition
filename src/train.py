@@ -39,6 +39,8 @@ def main(args):
     cfg.model["exp_dir"] = exp_dir
     model = load_class_by_config(cfg.model)
 
+    print(model)
+
     lr_monitor = LearningRateMonitor()
     model_checkpoint_callback = ModelCheckpoint(
         dirpath=os.path.join(exp_dir, "checkpoints"),

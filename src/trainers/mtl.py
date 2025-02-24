@@ -114,7 +114,7 @@ class MTL(pl.LightningModule):
                 student_model_output = self.net(task_id=dataset_id, **input_data)
 
                 with torch.no_grad():
-                    teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data) if self.cfg.ema_factor is not None and self.cfg.ema_factor > 0.0 else None
+                    teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
                     distillation_model_output = self.distillation_model(task_id=dataset_id, **input_data) if self.distillation_model is not None else None
 
                 model_loss = self.net.calculate_loss(
@@ -215,7 +215,6 @@ class MTL(pl.LightningModule):
 
             total_loss += cross_distillation_loss
             self.log("train/cross_distillation_loss", cross_distillation_loss)
-
 
         self.log("train/supervised_loss", supervised_loss)
         self.log("train/self_supervised_loss", cross_mean_teacher_loss)

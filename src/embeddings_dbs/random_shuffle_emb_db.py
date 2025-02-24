@@ -19,7 +19,9 @@ class RandomShuffleEmbDb(nn.Module):
         collate_type: str = "min",
         input_dim: int = 256,
         build_type: str = "prefix",
-        parts: list = [], 
+        emb_dim_size: int = -1,
+        weight: float = 1.0,
+        parts: list = [],
     ):
         super().__init__()
 
@@ -62,12 +64,17 @@ class RandomShuffleEmbDb(nn.Module):
         
         self.embs = torch.stack(self.embs)  # [db_size, T, F]
         self.avg_embs = self.embs.mean(dim=1)  # [db_size, F]
-        self.dim = self.embs.shape[2]
-        
+        self.dim = self.embs.shape[2] if emb_dim_size == -1 else emb_dim_size
+
         self.avg_embs = self.avg_embs.transpose(0, 1)  # [F, db_size]
         self.embs = self.embs.unsqueeze(dim=0)  # [1, db_size, T, F]
-        
+
+        self.avg_embs = self.avg_embs[:self.dim, :]
+        self.embs = self.embs[:, :, :, :self.dim]
+
         self.in_proj = nn.Linear(input_dim, self.dim)
+
+        self.weight = weight
 
     def forward(self, x: torch.tensor):
         # x: [batch_size, T, F]
@@ -75,15 +82,28 @@ class RandomShuffleEmbDb(nn.Module):
         mean_x = x.mean(dim=1)  # [batch_size, F]
         mean_x = self.in_proj(mean_x)  # [batch_size, F]
 
+        print(f"EMB DB DEBUG mean_x: {mean_x.min(dim=1), mean_x.max(dim=1), mean_x.mean(dim=1), mean_x.std(dim=1)}")
+
         self.avg_embs = self.avg_embs.to(mean_x)
         self.embs = self.embs.to(mean_x)
 
-        A = torch.matmul(mean_x, self.avg_embs)  # [batch_size, db_size]
+        A = torch.matmul(mean_x / math.sqrt(mean_x.shape[1]), self.avg_embs)  # [batch_size, db_size]
+        
+        print(f"EMB DB DEBUG A before softmax: {A.min(dim=1), A.max(dim=1), A.mean(dim=1), A.std(dim=1)}")
+        
         A = F.softmax(A, dim=1)  # [batch_size, db_size], A[i] - prob distr
         A = A.unsqueeze(dim=2)  # [batch_size, db_size, 1]
         A = A.unsqueeze(dim=3)  # [batch_size, db_size, 1, 1]
 
+        print(f"EMB DB DEBUG A after softmax: {A.min(dim=1), A.max(dim=1), A.mean(dim=1), A.std(dim=1)}")
+
         E = self.embs * A  # [batch_size, db_size, T, F]
+        
+        print(f"EMB DB DEBUG E before sum: {E.min(), E.max(), E.mean(), E.std()}")
+        
         E = E.sum(dim=1)  # [batch_size, T, F]
+        E = E * self.weight  # [batch_size, T, F]
+
+        print(f"EMB DB DEBUG E after sum: {E.min(), E.max(), E.mean(), E.std()}", flush=True)
 
         return E

@@ -90,7 +90,7 @@ model:
         loss:
           type: mean_teacher
           supervised_loss_type: pseudo  # labeled
-          max_weight: 0.0
+          max_weight: 0.5
           batch_parts: *batch_parts_sed
 
         freeze: false
@@ -98,10 +98,11 @@ model:
         inject_emb_db:
           class_name: src.embeddings_dbs.random_shuffle_emb_db.RandomShuffleEmbDb
           base_config: src/configs/data_configs/dcase_2024/task_4/v3/pseudo_labels/train.cpjku.2024.top_1.yaml
-          size: 32
+          db_size: 32
           seed: 42
           collate_type: min
           input_dim: 256
+          build_type: prefix
           parts:
             - real_strong
 

@@ -90,7 +90,7 @@ model:
         loss:
           type: mean_teacher
           supervised_loss_type: pseudo  # labeled
-          max_weight: 0.0
+          max_weight: 0.5
           batch_parts: *batch_parts_sed
 
         freeze: false
