@@ -25,6 +25,7 @@ class CRNN(nn.Module):
         channels: List[int] = None,
         rnn_input_size: int = None,
         rnn_hidden_size: int = None,
+        n_heads: int = 1,
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
         output_dimenstion: int = 10,
@@ -57,13 +58,19 @@ class CRNN(nn.Module):
         self.rnn_input_size = rnn_input_size if rnn_input_size is not None else channels[-1]
         self.rnn_hidden_size = rnn_hidden_size if rnn_hidden_size is not None else channels[-1]
 
-        self.rnn = nn.GRU(
-            input_size=self.rnn_input_size,
-            hidden_size=self.rnn_hidden_size,
-            num_layers=2,
-            batch_first=True,
-            bidirectional=True
-        )
+        assert self.rnn_hidden_size % n_heads == 0
+
+        self.rnns = nn.ModuleList([
+            nn.GRU(
+                input_size=self.rnn_input_size,
+                hidden_size=self.rnn_hidden_size // n_heads,
+                num_layers=2,
+                batch_first=True,
+                bidirectional=True
+            )
+            for _ in range(n_heads)
+        ])
+
         self.fc = nn.Sequential(
             nn.Linear(2 * self.rnn_hidden_size, output_dimenstion)
         )
@@ -157,7 +164,9 @@ class CRNN(nn.Module):
             output["embedder_output"] = embeddings
             x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F]
 
-        x = self.rnn(x)[0]  # [batch_size, T, F]
+        x = torch.stack([rnn(x)[0] for rnn in self.rnns])  # [n_heads, batch_size, T, F]
+        x = x.permute(1, 2, 3, 0)  # [batch_size, T, F, n_heads]
+        x = x.reshape(x.shape[0], x.shape[1], -1)  # [batch_size, T, F]
 
         strong_pred = self.fc(x)  # [batch_size, T, n_labels]
         if self.fc_adapter is not None:
@@ -290,8 +299,8 @@ class CRNN(nn.Module):
                     input_data["embeddings"],
                 )
 
-            print(f"self_supervised_loss = {self_supervised_loss}")
-            print(f"embedder_loss = {embedder_loss}")
+            # print(f"self_supervised_loss = {self_supervised_loss}")
+            # print(f"embedder_loss = {embedder_loss}")
 
             loss = student_supervised_loss + \
                 self_supervised_loss * weight * self.loss.max_weight + \
