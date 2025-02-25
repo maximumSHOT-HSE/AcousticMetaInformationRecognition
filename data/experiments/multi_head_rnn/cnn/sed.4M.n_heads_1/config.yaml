@@ -1,0 +1,134 @@
+model:
+  class_name: src.trainers.mtl.MTL
+
+  ema_factor: 0
+  out_n_frames_scale: &out_n_frames_scale 4.005
+
+  features_extractor:
+    class_name: src.data.mel_spec_builder.MelSpecBuilder
+    sr: &sr 16000  # 16 kHz
+    mel_spec_fn:
+      class_name: torchaudio.transforms.MelSpectrogram
+      sample_rate: *sr
+      n_fft: 2048
+      win_length: 2048
+      hop_length: 160
+      n_mels: 128
+    aug:
+      p: 0.5
+      time_mask_ratio: 0.15
+      freq_mask_ratio: 0.15      
+
+  task_mix:
+    type: choose
+    task_id: 0
+
+  train_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/pseudo_labels/train.cpjku.2024.top_1.yaml
+        out_n_frames_scale: *out_n_frames_scale
+        batch_parts: &batch_parts_sed
+          - name: real_strong
+            batch_ratio: 0.1
+          - name: synthetic_strong
+            batch_ratio: 0.35
+          - name: weak
+            batch_ratio: 0.05
+          - name: unlabel_in_domain
+            batch_ratio: 0.5
+
+        is_validation_set: false
+
+    batch_sizes: [48]
+    use_custom_batch_sampler: true
+
+    dataloader:
+      num_workers: 4
+
+  val_ds:
+    datasets:
+      - class_name: src.data.dcase_2024_task_4.dataset.DCASE2024Task4Dataset
+        data_config_path: src/configs/data_configs/dcase_2024/task_4/v3/validation.yaml
+        out_n_frames_scale: *out_n_frames_scale
+        batch_parts:
+          - name: real
+          - name: synthetic_2021
+
+        is_validation_set: true
+
+    use_custom_batch_sampler: false
+
+    dataloader:
+      num_workers: 4
+      batch_size: 12
+      shuffle: False
+
+  net:
+    class_name: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      class_name: src.models.cnn.CNN
+
+      n_in_channel: 1
+      activation: relu
+      conv_dropout: 0
+      kernel_size: [3, 3, 3, 3, 3, 3, 3]
+      nb_filters: [8, 16, 32, 64, 128, 208, 208]
+      pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+      normalization: batch
+
+    task_specific:
+      - class_name: src.models.crnn.CRNN
+        channels: [208]
+        rnn_input_size: 208
+        rnn_hidden_size: [208]
+        kernel_size: []
+        avg_kernel_size: []
+        median_filter_size: 7
+        normalization: batch
+        loss:
+          type: mean_teacher
+          supervised_loss_type: pseudo  # labeled
+          max_weight: 0.5
+          batch_parts: *batch_parts_sed
+
+        freeze: false
+        pooling: []
+
+  optimizer:
+    class_name: torch.optim.AdamW
+    lr: &lr 1e-4
+    weight_decay: 0.001
+
+  lr_scheduler:
+    class_name: transformers.get_cosine_schedule_with_warmup
+    num_warmup_steps: 7000
+    num_training_steps: 70000
+
+  weight_scheduler: 
+    class_name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 6500
+    start_annealing: 10000
+    max_steps: 300000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.5
+
+checkpoints_saving:
+  save_last: true
+  save_top_k: 5
+  monitor: "val/ds_id_0.psds1_median_filter_size.real"
+  mode: max
+  every_n_epochs: &every_n_epochs 1
+
+trainer:
+  max_epochs: 500
+  accelerator: auto
+  devices: 1
+  check_val_every_n_epoch: *every_n_epochs
+  accumulate_grad_batches: 1
+  gradient_clip_val: 10
+
+logger:
+  exp_name: "ASC_SED_DIAR2_SMALL"

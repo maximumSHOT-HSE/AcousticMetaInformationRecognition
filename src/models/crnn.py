@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import List, Tuple
+from typing import List
 from src.utils import calculate_number_of_parameters
 from src.models.cnn import CNN
 import tempfile
@@ -24,8 +24,7 @@ class CRNN(nn.Module):
         self,
         channels: List[int] = None,
         rnn_input_size: int = None,
-        rnn_hidden_size: int = None,
-        n_heads: int = 1,
+        rnn_hidden_size: List[int] = None,
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
         output_dimenstion: int = 10,
@@ -56,19 +55,17 @@ class CRNN(nn.Module):
         )
         
         self.rnn_input_size = rnn_input_size if rnn_input_size is not None else channels[-1]
-        self.rnn_hidden_size = rnn_hidden_size if rnn_hidden_size is not None else channels[-1]
-
-        assert self.rnn_hidden_size % n_heads == 0
+        self.rnn_hidden_size = sum(rnn_hidden_size) if rnn_hidden_size is not None else channels[-1]
 
         self.rnns = nn.ModuleList([
             nn.GRU(
                 input_size=self.rnn_input_size,
-                hidden_size=self.rnn_hidden_size // n_heads,
+                hidden_size=hs,
                 num_layers=2,
                 batch_first=True,
                 bidirectional=True
             )
-            for _ in range(n_heads)
+            for hs in rnn_hidden_size
         ])
 
         self.fc = nn.Sequential(
@@ -164,9 +161,8 @@ class CRNN(nn.Module):
             output["embedder_output"] = embeddings
             x = torch.cat((x, embeddings), dim=2)  # [batch_size, T, F]
 
-        x = torch.stack([rnn(x)[0] for rnn in self.rnns])  # [n_heads, batch_size, T, F]
-        x = x.permute(1, 2, 3, 0)  # [batch_size, T, F, n_heads]
-        x = x.reshape(x.shape[0], x.shape[1], -1)  # [batch_size, T, F]
+        x = [rnn(x)[0] for rnn in self.rnns]  # list of [batch_size, T, F_i]        
+        x = torch.cat(x, dim=2)  # [batch_size, T, F]
 
         strong_pred = self.fc(x)  # [batch_size, T, n_labels]
         if self.fc_adapter is not None:
@@ -481,6 +477,7 @@ def main(args):
     cfg.model["exp_dir"] = os.path.dirname(args.config)
     model = load_class_by_config(cfg.model)
     print(model)
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     batch = next(iter(model.train_dataloader()))
     model.training_step(batch, 0)
     model.validation_step(batch, 0)
