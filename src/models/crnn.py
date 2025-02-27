@@ -477,7 +477,7 @@ def main(args):
     cfg.model["exp_dir"] = os.path.dirname(args.config)
     model = load_class_by_config(cfg.model)
     print(model)
-    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print(sum(p.numel() for p in model.net.parameters()) / 1e6, "M")
     batch = next(iter(model.train_dataloader()))
     model.training_step(batch, 0)
     model.validation_step(batch, 0)
