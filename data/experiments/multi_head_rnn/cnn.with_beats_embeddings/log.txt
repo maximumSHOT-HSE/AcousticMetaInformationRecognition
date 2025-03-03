@@ -1,0 +1,48 @@
+sed.5M.n_heads_1
+val/ds_id_0.f_measure.real': 0.5449753155153234
+val/ds_id_0.f_measure.real': 0.5689138687688986
+val/ds_id_0.psds1_median_filter_size.real': 0.4217672188834139
+val/ds_id_0.psds1_median_filter_size.real': 0.4308308126681344
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 6.3 M 
+1 | teacher_net | MTL_Model | 6.3 M 
+Epoch 8
+
+sed.5M.n_heads_2
+val/ds_id_0.f_measure.real': 0.6436651661076603
+val/ds_id_0.f_measure.real': 0.6451247806296815
+val/ds_id_0.psds1_median_filter_size.real': 0.5161023882650155
+val/ds_id_0.psds1_median_filter_size.real': 0.5171636290872353
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 5.3 M 
+Epoch 133
+
+sed.5M.n_heads_4
+val/ds_id_0.f_measure.real': 0.635386500355503
+val/ds_id_0.f_measure.real': 0.6358922557090124
+val/ds_id_0.psds1_median_filter_size.real': 0.5084396217646653
+val/ds_id_0.psds1_median_filter_size.real': 0.5091495774803032
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 4.8 M 
+1 | teacher_net | MTL_Model | 4.8 M 
+------------------------------------------
+Epoch 107
+
+sed.5M.n_heads_8
+val/ds_id_0.f_measure.real': 0.6208596669015952
+val/ds_id_0.f_measure.real': 0.6211812605036787
+val/ds_id_0.psds1_median_filter_size.real': 0.5047990060744997
+val/ds_id_0.psds1_median_filter_size.real': 0.5066653975217593
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 4.6 M 
+1 | teacher_net | MTL_Model | 4.6 M 
+------------------------------------------
+Epoch 136
+

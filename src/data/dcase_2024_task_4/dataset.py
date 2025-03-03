@@ -225,6 +225,7 @@ class DCASE2024Task4PartDataset(Dataset):
             "filename": (abs_filename, COLLATE_TYPE.LIST_NO_PAD),
             "mask": (mask.bool(), COLLATE_TYPE.LIST_NO_PAD),
             "mix_duration_sec": (torch.tensor(any_row["duration"]), COLLATE_TYPE.TORCH_NO_PAD),
+            "length": (features.shape[-1], COLLATE_TYPE.TORCH_NO_PAD),
         }
 
         if self.sub_parts[sub_part_id]["embeddings_root"] is not None:

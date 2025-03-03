@@ -1,0 +1,160 @@
+sed.1M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4493791469975359
+val/ds_id_0.psds1_median_filter_size.real': 0.344437206625286
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 5.0 M 
+1 | teacher_net | MTL_Model | 5.0 M 
+Epoch 83
+
+sed.2.35M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4582114954512241
+val/ds_id_0.psds1_median_filter_size.real': 0.3332787286146937
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.4 M 
+1 | teacher_net | MTL_Model | 2.4 M 
+------------------------------------------
+Epoch 66
+
+sed.2.52M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4540572111714852
+val/ds_id_0.psds1_median_filter_size.real': 0.3402469538590098
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.5 M 
+1 | teacher_net | MTL_Model | 2.5 M 
+------------------------------------------
+Epoch 61
+
+sed.2.6M.n_heads_1
+val/ds_id_0.f_measure.real': 0.44665694397552436
+val/ds_id_0.psds1_median_filter_size.real': 0.33847972367554147
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.6 M 
+1 | teacher_net | MTL_Model | 2.6 M 
+------------------------------------------
+Epoch 46
+
+sed.2.9M.n_heads_1
+val/ds_id_0.f_measure.real': 0.45971208837126554
+val/ds_id_0.psds1_median_filter_size.real': 0.3537272658919459
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.9 M 
+1 | teacher_net | MTL_Model | 2.9 M 
+Epoch 95
+
+sed.2M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4445195234377822
+val/ds_id_0.psds1_median_filter_size.real': 9.782225313594642
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.0 M 
+1 | teacher_net | MTL_Model | 2.0 M 
+Epoch 77
+
+sed.3.05M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4478288818920936
+val/ds_id_0.psds1_median_filter_size.real': 6.808811313851337
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 3.1 M 
+1 | teacher_net | MTL_Model | 3.1 M 
+------------------------------------------
+Epoch 57
+
+sed.3.6M.n_heads_1
+val/ds_id_0.f_measure.real': 0.44727985057355923
+val/ds_id_0.psds1_median_filter_size.real': 0.33524177415646156
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 3.6 M 
+1 | teacher_net | MTL_Model | 3.6 M 
+------------------------------------------
+Epoch 60
+
+sed.4M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4446899709439541
+val/ds_id_0.psds1_median_filter_size.real': 0.32825869108293787
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 4.0 M 
+1 | teacher_net | MTL_Model | 4.0 M 
+------------------------------------------
+Epoch 56
+
+sed.4M.n_heads_2
+val/ds_id_0.f_measure.real': 0.45259968538726403
+val/ds_id_0.psds1_median_filter_size.real': 0.34431623067845124
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 3.1 M 
+1 | teacher_net | MTL_Model | 3.1 M 
+Epoch 85
+
+sed.4M.n_heads_4
+val/ds_id_0.f_measure.real': 0.4465523710653193
+val/ds_id_0.psds1_median_filter_size.real': 0.3320647493181563
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.6 M 
+1 | teacher_net | MTL_Model | 2.6 M 
+------------------------------------------
+Epoch 58
+
+sed.4M.n_heads_8
+val/ds_id_0.f_measure.real': 0.45020380965607637
+val/ds_id_0.psds1_median_filter_size.real': 0.3360743445428486
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.3 M 
+1 | teacher_net | MTL_Model | 2.3 M 
+------------------------------------------
+Epoch 57
+
+sed.5M.n_heads_1
+val/ds_id_0.f_measure.real': 0.4595929062600176
+val/ds_id_0.psds1_median_filter_size.real': 6.138729259791049
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 5.0 M 
+1 | teacher_net | MTL_Model | 5.0 M 
+Epoch 80
+
+sed.5M.n_heads_2
+val/ds_id_0.f_measure.real': 0.45871315236608207
+val/ds_id_0.psds1_median_filter_size.real': 0.3391319245447
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 3.6 M 
+1 | teacher_net | MTL_Model | 3.6 M 
+Epoch 85
+
+sed.5M.n_heads_4
+val/ds_id_0.f_measure.real': 0.44337025105533473
+val/ds_id_0.psds1_median_filter_size.real': 0.3338258404406028
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.9 M 
+1 | teacher_net | MTL_Model | 2.9 M 
+Epoch 50
+
+sed.5M.n_heads_8
+val/ds_id_0.f_measure.real': 0.46765323910435763
+val/ds_id_0.psds1_median_filter_size.real': 0.34192096231905145
+
+  | Name        | Type      | Params
+------------------------------------------
+0 | net         | MTL_Model | 2.5 M 
+1 | teacher_net | MTL_Model | 2.5 M 
+Epoch 86
+

@@ -124,9 +124,7 @@ class CRNN(nn.Module):
             x = kwargs[self.input_name]
  
         x = self.pool(x)
- 
         x = self.cnn(x)["x"]  # [batch_size, C, T, F]
-
         x = x.mean(dim=-1)  # [batch_size, C, T]
         x = torch.transpose(x, 1, 2)  # [batch_size, T, emb_dim]
 
@@ -202,6 +200,8 @@ class CRNN(nn.Module):
         
         label = torch.stack(batch["label"])         # [batch_size, n_labels, T]
         
+        length = torch.stack(batch["length"])       # [batch_size]
+
         part_ids = torch.stack(batch["part_id"]).reshape(-1)       # [batch_size]
         batch_size = label.shape[0]
         part_name_to_mask = {
@@ -223,7 +223,8 @@ class CRNN(nn.Module):
         input_data = {
             "x": log_mel_spec,
             "label": label,
-            "filename": batch["filename"]
+            "filename": batch["filename"],
+            "length": length,
         }
 
         if "embeddings" in batch:
