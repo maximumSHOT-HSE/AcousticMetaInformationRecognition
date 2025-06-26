@@ -1,10 +1,5 @@
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-from typing import List, Tuple
-from src.utils import calculate_number_of_parameters
-from src.utils import load_class_by_args
-from omegaconf import OmegaConf
 
 
 class MTL_Model(nn.Module):
@@ -15,11 +10,8 @@ class MTL_Model(nn.Module):
         task_specific: list
     ):
         super().__init__()
-        self.common = load_class_by_args(common)
-        self.task_specific = nn.ModuleList([
-            load_class_by_args(task_cfg) 
-            for task_cfg in task_specific
-        ])
+        self.common = common
+        self.task_specific = task_specific
 
     def forward(self, task_id=None, *args, **kwargs) -> torch.tensor:
         """

@@ -1,65 +1,36 @@
-import os
-from tqdm import tqdm
-import pandas as pd
-import numpy as np
-import json
-import sys
-import argparse
+from hydra.utils import instantiate
+from nemo.core.config import hydra_runner
+from pytorch_lightning.utilities.seed import seed_everything
 from omegaconf import OmegaConf
-from src.utils import load_class_by_config
-from torch.utils.data import DataLoader
-from pytorch_lightning.loggers import TensorBoardLogger
-from pytorch_lightning.callbacks import LearningRateMonitor, ModelCheckpoint
-import pytorch_lightning as pl
-import torch
-import shutil
-from src.utils import override_config
+from tqdm import tqdm
 
 
-def get_parser():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--train-config-yaml-path", type=str, required=True)
-    return parser
+def get_trainer_and_model(cfg):
+    trainer = instantiate(cfg.trainer)
+    print("global_rank = ", trainer.global_rank)
+
+    model_cfg = OmegaConf.to_container(cfg.model, resolve=True)
+    
+    if model_cfg["train_dl"] is not None:
+        for i, ds in enumerate(model_cfg["train_dl"]["dataset"]["datasets"]):
+            if "sampler" in ds:
+                ds["sampler"]["rank"] = trainer.global_rank
+                ds["sampler"]["num_replicas"] = trainer.world_size
+
+    model = instantiate(model_cfg)
+
+    return trainer, model
 
 
-def parse_args():
-    return get_parser().parse_args()
-
-
-def main(args):
-    torch.autograd.set_detect_anomaly(True)
-
-    cfg = OmegaConf.load(args.train_config_yaml_path)
-    exp_dir = os.path.dirname(args.train_config_yaml_path)
-
-    log_dir = os.path.join(exp_dir, "logs")
-    os.makedirs(log_dir, exist_ok=True)
-    tb_logger = TensorBoardLogger(save_dir=log_dir, name=cfg.logger.exp_name)
-
-    cfg.model["exp_dir"] = exp_dir
-    model = load_class_by_config(cfg.model)
-
-    print(model)
-
-    lr_monitor = LearningRateMonitor()
-    model_checkpoint_callback = ModelCheckpoint(
-        dirpath=os.path.join(exp_dir, "checkpoints"),
-        **cfg.checkpoints_saving
-    )
-
-    trainer = pl.Trainer(
-        logger=tb_logger,
-        callbacks=[
-            lr_monitor,
-            model_checkpoint_callback
-        ],
-        **cfg.trainer
-    )
-
+@hydra_runner(
+    config_path="configs/train_configs/vad",
+    config_name="crnn"
+)
+def main(cfg):
+    seed_everything(cfg.seed, True)
+    trainer, model = get_trainer_and_model(cfg)
     trainer.fit(model=model)
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    print(json.dumps(vars(args), indent=2))
-    main(args)
+    main()

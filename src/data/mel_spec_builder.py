@@ -8,20 +8,33 @@ from torchaudio.transforms import FrequencyMasking, TimeMasking
 
 class MelSpecBuilder:
     
-    def __init__(self, sr, mel_spec_fn, aug):
+    def __init__(
+        self,
+        sr=16000,
+        n_fft=2048,
+        win_length=2048,
+        hop_length=160,
+        n_mels=64,
+        aug=None
+    ):
         self.sr = sr
-        self.mel_spec_fn = load_class_by_args(mel_spec_fn)
+        self.n_fft = n_fft
+        self.win_length = win_length
+        self.hop_length = hop_length
+        self.n_mels = n_mels
         self.aug = aug
 
     def build_mel_spec(self, wav_path):
-        sig, _ = librosa.load(wav_path, sr=self.sr)
+        sig, sr = librosa.load(wav_path, sr=self.sr)
         sig = torch.tensor(sig)
-        duration = sig.reshape(-1).shape[0] / self.sr
-        mel_spec = self.mel_spec_fn(sig)  # [n_mels, T]
-
-        mel_spec = self.apply_aug(mel_spec)
-
-        return mel_spec, duration
+        mel_spec = T.MelSpectrogram(
+            sample_rate=self.sr,
+            n_fft=self.n_fft,
+            win_length=self.win_length,
+            hop_length=self.hop_length,
+            n_mels=self.n_mels
+        )(sig)
+        return mel_spec  # [n_mels, T]
 
     def apply_aug(self, mel_spec):
         if self.aug is not None and np.random.uniform(0, 1) < self.aug.get("p", 0):

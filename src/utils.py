@@ -2,6 +2,7 @@ from copy import deepcopy
 from omegaconf.listconfig import ListConfig
 import torch
 import torch.nn as nn
+from time import time
 
 
 def load_class_by_path(path):
@@ -53,5 +54,28 @@ def load_state_dict(model, ckpt_path, prefix: str = ""):
         if k.startswith(prefix):
             nk = k[len(prefix):]
             if v.shape == new_state_dict[nk].shape:
-                new_state_dict[nk] = v 
+                new_state_dict[nk] = v
+                print(f"Loaded weight: {k}")
     model.load_state_dict(new_state_dict)
+
+
+def measure_time(func):
+    def wrapper(*args, **kwargs):
+        info = ""
+        cs = ["word_id", "features_length"]
+        for arg in args:
+            for c in cs:
+                if isinstance(arg, dict) and c in arg:
+                    info = info + f";{c} = {arg[c].tolist()}"
+                    
+        for arg_name, arg_value in kwargs.items():
+            if isinstance(arg_value, dict) and c in arg_value:
+                info = info + f";{c} = {arg_value[c].tolist()}"
+
+        st = time()
+        res = func(*args, **kwargs)
+        en = time()
+        print(f"Function {func} {func.__name__!r} exec time = {round(en - st, 4)} seconds (info = {info})")
+        return res
+    
+    return wrapper

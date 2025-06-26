@@ -55,3 +55,12 @@ def pad_to_max_len_collate_fn(samples: List[Dict[str, Tuple[Any, int]]]):
             for j, i in enumerate(indices):
                 collated_batch[k][i] = collated_values[j]
     return collated_batch 
+
+
+class PadToMaxLenCollator:
+    
+    def __init__(self):
+        super().__init__()
+        
+    def __call__(self, samples):
+        return pad_to_max_len_collate_fn(samples)

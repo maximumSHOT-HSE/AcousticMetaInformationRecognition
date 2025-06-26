@@ -1,12 +1,10 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import List, Tuple
-from src.utils import calculate_number_of_parameters
+from typing import List
 from sklearn.metrics import f1_score, accuracy_score, precision_score, recall_score
 import numpy as np
 from src.data.augs import mixstyle
-from torchaudio.transforms import AmplitudeToDB
 from collections import defaultdict
 import os
 import pandas as pd
@@ -120,12 +118,6 @@ class CNN(nn.Module):
                 for adapter_cfg in adapters
             ])
             assert len(self.cnn) == len(self.adapters)
-        
-        print("=" * 100)
-        for name, param in self.named_parameters():
-            if param.requires_grad:
-                print(name)
-        print("=" * 100)
 
     def forward(self, x=None, *args, **kwargs):
         if self.freeze:
@@ -148,6 +140,7 @@ class CNN(nn.Module):
             z = x
 
             y = block(x)
+            
             if x.shape == y.shape:
                 x = x + y
             else:
@@ -346,7 +339,6 @@ class CNNClassifier(nn.Module):
         df = pd.DataFrame.from_dict(data)
         print(df)
         df.to_csv(predictions_tsv_path, sep="\t", index=False)
-
 
 
 def parse_args():
