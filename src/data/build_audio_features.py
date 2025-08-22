@@ -59,7 +59,14 @@ def main(args):
     df = pd.read_csv(args.src_wavs_manifest_tsv_path, sep="\t")
     os.makedirs(args.tgt_features_dir_path, exist_ok=True)
     df["features_path"] = df.parallel_apply(
-        lambda x: os.path.splitext(os.path.join(args.tgt_features_dir_path, os.path.relpath(x["wav_path"], args.src_wavs_dir_path)))[0] + ".pt",
+        lambda x: os.path.abspath(
+            os.path.splitext(
+                os.path.join(
+                    args.tgt_features_dir_path,
+                    os.path.relpath(x["wav_path"], args.src_wavs_dir_path)
+                )
+            )[0] + ".pt"
+        ),
         axis=1
     )
 

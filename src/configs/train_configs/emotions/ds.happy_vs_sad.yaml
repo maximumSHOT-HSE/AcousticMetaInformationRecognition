@@ -1,0 +1,40 @@
+model:
+  net:
+    task_specific:
+      modules:
+      - _target_: src.models.cnn.CNNClassifier
+
+        n_labels: 2
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+
+        channels: [64, 128] 
+        kernel_size: [3]
+        avg_kernel_size: [[1, 1]]
+        normalization: relu
+        augs:
+          mixstyle:
+            p: 0.4
+            alpha: 0.3
+            eps: 1e-6
+
+  train_dl:
+    dataset:
+      datasets:
+      - name: src.data.emotions.emotions_dataset.EmotionsDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/emotions/train.yaml
+        is_validation_set: false
+        sampler: null
+        labels_lists:
+        - ["frustrated", "sad"]
+        - ["excited", "happy"]
+
+  val_dl:
+    dataset:
+      datasets:
+      - name: src.data.emotions.emotions_dataset.EmotionsDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/emotions/test.yaml
+        is_validation_set: true
+        labels_lists:
+        - ["frustrated", "sad"]
+        - ["excited", "happy"]

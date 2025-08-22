@@ -42,6 +42,20 @@ class VadDataset(Dataset):
             print(f"sampler = {self.sampler}")
         else:
             self.sampler = RandomSampler(self)
+        
+        self.debug_info()
+
+    def debug_info(self):
+        for part_name, part_df in self.part_name_to_df.items():
+            total_duration = 0
+            words_duration = 0
+            for row in part_df.iloc:
+                total_duration += row["duration"]
+                sts = json.loads(row["speech_timings"].replace("\n", "").replace("'", '"').replace("} {", "},{"))
+                for st in sts:
+                    words_duration += max(0, min(row["duration"], st["end"]) - st["start"])
+            
+            print(f"{part_name}: total_duration = {total_duration} | words_duration = {words_duration} | ratio = {words_duration / total_duration}")
 
     def get_random_sampler(self):
         return self.sampler

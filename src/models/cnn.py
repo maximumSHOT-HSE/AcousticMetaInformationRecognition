@@ -259,29 +259,12 @@ class CNNClassifier(nn.Module):
             "label": torch.stack(batch["label"])
         }
 
-    def calculate_loss(
-        self,
-        input_data,
-        student_model_output,
-        teacher_model_output,
-        distillation_model_output,
-        batch,
-        weight,
-        distillation_weight,
-        *args, **kwargs
-    ):
+    def calculate_loss(self, input_data, student_model_output, batch, *args, **kwargs):
         label = input_data["label"]         # [batch_size]
         if label.shape[0] == 0:
             return torch.tensor(0.0)
-        if distillation_model_output is None:
-            mask_labeled = label >= 0
-            loss = F.cross_entropy(student_model_output[mask_labeled], label[mask_labeled])
-            mean_teacher_loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(teacher_model_output, dim=1))
-            loss += mean_teacher_loss * weight
-            return loss
-        else:
-            loss = F.mse_loss(F.softmax(student_model_output, dim=1), F.softmax(distillation_model_output, dim=1)) * distillation_weight
-            return loss
+
+        return F.cross_entropy(student_model_output, label)
 
     def calculate_distillation_loss(self, student_model_output, teacher_model_output):
         student_weak_pred = student_model_output

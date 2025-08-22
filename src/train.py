@@ -13,7 +13,7 @@ def get_trainer_and_model(cfg):
     
     if model_cfg["train_dl"] is not None:
         for i, ds in enumerate(model_cfg["train_dl"]["dataset"]["datasets"]):
-            if "sampler" in ds:
+            if "sampler" in ds and ds["sampler"] is not None:
                 ds["sampler"]["rank"] = trainer.global_rank
                 ds["sampler"]["num_replicas"] = trainer.world_size
 

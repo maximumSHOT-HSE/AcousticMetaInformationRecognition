@@ -125,20 +125,10 @@ class VadCRNN(nn.Module):
             return torch.tensor(0.0)
 
         if self.loss.type == "bce":
-            try:
-                loss = F.binary_cross_entropy(
-                    input=student_model_output["strong_pred"],  # [batch_size, n_labels, T]
-                    target=labels
-                )
-            except Exception as e:
-                print(e)
-                import pickle
-                with open("/home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/debug.pkl", "wb") as fd:
-                    pickle.dump({
-                        "input": pred,
-                        "target": labels
-                    }, fd)
-                exit(0)
+            loss = F.binary_cross_entropy(
+                input=student_model_output["strong_pred"],  # [batch_size, n_labels, T]
+                target=labels
+            )
         else:
             raise ValueError(f"Can not recognize loss.type = {self.loss.type}")
 
@@ -156,6 +146,7 @@ class VadCRNN(nn.Module):
             "strong_pred": pred,
             "labels": labels,
             "part_name": input_data["part_name"],
+            "filename": batch["filename"]
         }
 
     def collect_validation_metrics(self, val_steps, dataset):

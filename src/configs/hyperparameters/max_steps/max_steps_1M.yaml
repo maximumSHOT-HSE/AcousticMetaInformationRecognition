@@ -1,0 +1,6 @@
+trainer:
+  max_steps: &max_steps 1000000
+
+model:
+  lr_scheduler:
+    first_cycle_steps: *max_steps
