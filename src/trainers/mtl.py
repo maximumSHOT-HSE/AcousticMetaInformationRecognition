@@ -158,7 +158,7 @@ class MTL(pl.LightningModule):
 
         with torch.no_grad():
             for dataset_id in dataset_ids:
-                dataset_batch = batch={
+                dataset_batch = {
                     c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
                     for c, xs in batch.items()
                 }

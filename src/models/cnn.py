@@ -201,7 +201,7 @@ class CNNClassifier(nn.Module):
             self.eval()
             for param in self.parameters():
                 param.requires_grad = False
-                
+
         self.augs = augs
         self.input_name = input_name
 

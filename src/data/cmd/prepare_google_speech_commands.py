@@ -26,7 +26,6 @@ def build_pandas(wav_list):
         "wav_path": wav_list,
         "word": [os.path.basename(os.path.dirname(f)) for f in wav_list]
     })
-    df = df.head(10)
     df["duration"] = df.parallel_apply(lambda x: librosa.get_duration(path=x["wav_path"]), axis=1)
     return df
 

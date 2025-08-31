@@ -1,0 +1,6 @@
+parts:
+  google_speech_commands_v2_test:
+    meta: /home/jovyan/shares/SR008.fs2/mksurkov/classification/data/GoogleSpeechCommands/v2/wavs/manifest.test.features.tsv
+
+  # google_speech_commands_v2_val:
+  #   meta: /home/jovyan/shares/SR008.fs2/mksurkov/classification/data/GoogleSpeechCommands/v2/wavs/manifest.val.features.tsv

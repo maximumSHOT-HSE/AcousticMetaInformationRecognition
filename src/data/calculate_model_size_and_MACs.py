@@ -7,7 +7,7 @@ import sys
 import argparse
 import src.data.nessi as nessi
 from omegaconf import OmegaConf
-from src.utils import load_class_by_args
+from hydra.utils import instantiate
 import torch
 import torch.nn as nn
 
@@ -24,19 +24,14 @@ def parse_args():
 
 def main(args):
     cfg = OmegaConf.load(args.config)
-    model = load_class_by_args(cfg.model.net)
-    print(model)
-    # model.task_specific = nn.ModuleList([model.task_specific[0]])
-    # print(model)
-    x = torch.randn((1, 1, 101, 128))
-    out = model.common(x=x)
-    print(out["x"].shape)  # [1, 64, 25, 32]   [1, C, 25, 1]
-    # exit(0)
-    print("=" * 200)
-    nessi.get_model_size(model.common, "torch", (1, 1, 101, 128))
-    print("=" * 200)
-    nessi.get_model_size(model.task_specific[0], "torch", tuple(out["x"].shape))
-    print("=" * 200)
+    model = instantiate(cfg.model.net)
+    n_params = sum(param.numel() for param in model.parameters())
+    if n_params >= 1e6:
+        print(f"{n_params / 1e6} M")
+    elif n_params >= 1e3:
+        print(f"{n_params / 1e3} K")
+    else:
+        print(n_params)
 
 
 if __name__ == "__main__":

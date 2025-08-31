@@ -1,4 +1,12 @@
 parts:
   common_voice:
     meta: /home/jovyan/shares/SR008.fs2/mksurkov/classification/data/common_voice/common_voice_17_0_en.validation.preprocessed.features.tsv
-    
+  
+  ai_shell_4:
+    meta: /home/jovyan/shares/SR008.fs2/mksurkov/classification/data/AISHELL-4/test/manifest.features.tsv
+
+  ali_far:
+    meta: /home/jovyan/shares/SR008.fs2/mksurkov/classification/data/AliMeetings/Test_Ali/Test_Ali_far/manifest.features.tsv
+
+  ali_near:
+    meta: /home/jovyan/shares/SR008.fs2/mksurkov/classification/data/AliMeetings/Test_Ali/Test_Ali_near/manifest.features.tsv

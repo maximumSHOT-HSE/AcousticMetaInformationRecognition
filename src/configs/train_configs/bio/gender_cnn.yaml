@@ -29,7 +29,7 @@ trainer:
   enable_checkpointing: true
   benchmark: false
   check_val_every_n_epoch: null
-  val_check_interval: 2000
+  val_check_interval: 150
   num_nodes: 1
   gpus: 1
   accumulate_grad_batches: 2
