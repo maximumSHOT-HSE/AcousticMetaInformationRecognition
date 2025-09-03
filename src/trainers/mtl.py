@@ -8,7 +8,7 @@ from copy import deepcopy
 from src.data.concat_batch_sampler import ConcatDatasetBatchSampler
 from src.data.collators import pad_to_max_len_collate_fn
 from collections import defaultdict
-# from src.losses.weighted_losses import NashMTL
+from src.losses.weighted_losses import NashMTL
 from pydantic.utils import deep_update
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
@@ -132,12 +132,12 @@ class MTL(pl.LightningModule):
             supervised_loss = losses[self.task_mix.task_id]
         elif self.task_mix.type == "soft":
             supervised_loss = sum(loss_value * coef for loss_value, coef in zip(losses, self.task_mix.probs))
-        # elif self.task_mix.type == "nash":
-        #     nash_mtl = NashMTL(n_tasks=len(losses), device=losses[0].device)
-        #     supervised_loss, _ = nash_mtl.get_weighted_loss(
-        #         losses=losses,
-        #         shared_parameters=list(self.net.get_shared_parameters())
-        #     )
+        elif self.task_mix.type == "nash":
+            nash_mtl = NashMTL(n_tasks=len(losses), device=losses[0].device)
+            supervised_loss, _ = nash_mtl.get_weighted_loss(
+                losses=losses,
+                shared_parameters=list(self.net.get_shared_parameters())
+            )
         else:
             raise ValueError(f"Unrecognized task mixing: {self.task_mix.type}")
 

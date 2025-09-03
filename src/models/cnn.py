@@ -12,6 +12,7 @@ import json
 import argparse
 from omegaconf import OmegaConf
 from src.utils import load_class_by_args, load_class_by_config
+from hydra.utils import instantiate
 
 
 class GLU(nn.Module):
@@ -54,6 +55,7 @@ class CNN(nn.Module):
         normalization="batch",
         freeze: bool = False,
         adapters: list = None,
+        use_attn: bool = False
     ):
         super(CNN, self).__init__()
 
@@ -104,6 +106,11 @@ class CNN(nn.Module):
 
         self.cnn = cnn
         
+        if use_attn:
+            self.attn_fc = nn.Sequential(nn.Linear(nb_filters[-1], nb_filters[-1]), nn.Softmax(dim=1))  # 1 is the time axis
+        else:
+            self.attn_fc = None
+
         self.freeze = freeze
         if self.freeze:
             print(f"FREEZE CNN MODEL")
@@ -154,6 +161,15 @@ class CNN(nn.Module):
 
             result[f"x_{i}"] = x
 
+        if self.attn_fc is not None:
+            # x: [B, C, T, F]
+            x = x.mean(dim=-1)  # [B, C, T]
+            x = torch.transpose(x, 1, 2)  # [B, T, C]
+            attn = self.attn_fc(x)  # [B, T, C]
+            x = x * attn  # [B, T, C]
+            x = torch.transpose(x, 1, 2)  # [B, C, T]
+            x = x.unsqueeze(dim=3)  # [B, C, T, F=1]
+
         result["x"] = x
         return result
 
@@ -173,6 +189,7 @@ class CNNClassifier(nn.Module):
         normalization: str = "batch",
         pooling=[],
         input_name: str = None,
+        use_attn: bool = True
     ):
         super().__init__()
         
@@ -192,7 +209,11 @@ class CNNClassifier(nn.Module):
             normalization=normalization
         )
 
-        self.attn_fc = nn.Sequential(nn.Linear(channels[-1], channels[-1]), nn.Softmax(dim=1))  # 1 is the time axis
+        if use_attn:
+            self.attn_fc  = nn.Sequential(nn.Linear(channels[-1], channels[-1]), nn.Softmax(dim=1))  # 1 is the time axis
+        else:
+            self.attn_fc = None
+
         self.fc = nn.Linear(channels[-1], n_labels)
         
         self.freeze = freeze
@@ -220,15 +241,19 @@ class CNNClassifier(nn.Module):
 
         x = self.cnn(x)["x"]  # [batch_size, C, T, F]
         x = x.mean(dim=-1)    # [batch_size, C, T]
-
-        strong_pred = x  # [batch_size, F, T]
         
-        # self attention for weak predictions
-        attn = self.attn_fc(torch.transpose(strong_pred, 1, 2))  # [batch_size, T, F]
-        attn = torch.permute(attn, (0, 2, 1))  # [batch_size, F, T]
-        weak_pred_logits = (strong_pred * attn).sum(dim=2)  # [batch_size, F]
-        
-        weak_pred_logits = self.fc(weak_pred_logits)  # [batch_size, n_labels]
+        if self.attn_fc is not None:
+            strong_pred = x  # [batch_size, F, T]
+            
+            # self attention for weak predictions
+            attn = self.attn_fc(torch.transpose(strong_pred, 1, 2))  # [batch_size, T, F]
+            attn = torch.permute(attn, (0, 2, 1))  # [batch_size, F, T]
+            weak_pred_logits = (strong_pred * attn).sum(dim=2)  # [batch_size, F]
+            
+            weak_pred_logits = self.fc(weak_pred_logits)  # [batch_size, n_labels]
+        else:
+            x = x.sum(dim=2)  # [B, F]
+            weak_pred_logits = self.fc(x)  # [B, n_labels]
 
         return weak_pred_logits  # [batch_size, n_labels]
 
@@ -332,15 +357,8 @@ def parse_args():
 
 def main(args):
     cfg = OmegaConf.load(args.config)
-    cfg.model["exp_dir"] = os.path.dirname(args.config)
-    model = load_class_by_config(cfg.model)
+    model = instantiate(cfg.model.net)
     print(model)
-
-    batch = next(iter(model.val_dataloader()))
-    # model.predict_step(batch, 0)
-    model.training_step(batch, 0)
-    # model.validation_step(batch, 0)
-    # model.on_validation_epoch_end()
 
 
 if __name__ == "__main__":

@@ -34,6 +34,8 @@ class DiarizationCRNN(nn.Module):
         kernel_size: List[int] = None,
         avg_kernel_size: List[List[int]] = None,
         output_dimenstion: int = 10,
+        hidden_size: int = None,
+        num_layers: int = 2,
         pooling=[],
         input_name: str = None,
     ):
@@ -51,12 +53,12 @@ class DiarizationCRNN(nn.Module):
         )
         
         self.rnn_input_size = channels[-1]
-        self.rnn_hidden_size = channels[-1]
+        self.rnn_hidden_size = channels[-1] if hidden_size is None else hidden_size
 
         self.rnn = nn.GRU(
             input_size=self.rnn_input_size,
             hidden_size=self.rnn_hidden_size,
-            num_layers=2,
+            num_layers=num_layers,
             batch_first=True,
             bidirectional=True
         )
