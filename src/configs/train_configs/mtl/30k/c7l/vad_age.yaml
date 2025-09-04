@@ -43,7 +43,7 @@ trainer:
     dirpath: checkpoints
     save_last: true
     save_top_k: -1
-    monitor: val/ds_id_0.tot_f1_score
+    monitor: val/ds_id_1.tot_f1_score
     mode: max
     every_n_epochs: 1
 
