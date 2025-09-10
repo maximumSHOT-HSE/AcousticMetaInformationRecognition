@@ -9,12 +9,15 @@ from omegaconf import OmegaConf
 from hydra.utils import instantiate
 from src.utils import load_state_dict
 import torch
+import torch.nn as nn
+from collections import Counter
 
 
 def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mtl-config", type=str, required=True)
     parser.add_argument("--st-configs", type=str, nargs="+", required=True)
+    parser.add_argument("--save-ckpt-path", type=str, required=True)
     return parser
 
 
@@ -68,27 +71,63 @@ def init_mtl_model_from_st_model(mtl_model, st_model, task_id):
     mtl_model.task_specific[task_id].fc.load_state_dict(st_model.task_specific[0].fc.state_dict(), strict=False)
 
 
-def initialize_pruning_mask(model, amount, task_id):
-    total_params = sum(p.numel() for p in model.parameters())
-    all_weights_abs = []
-    for name, param in model.named_parameters():
-        all_weights_abs.append(abs(param).detach().cpu().view(-1).numpy())
-    
-    all_weights_abs = np.concatenate(all_weights_abs)
-    sep = np.percentile(all_weights_abs, amount * 100)
-    
-    tot = 0
+def replace_weight_with_weight_orig(model):
     for name, module in model.named_modules():
         if not hasattr(module, "weight"):
             continue
+        
+        if isinstance(module, nn.BatchNorm2d):
+            continue
+        
+        if "weight" in module._parameters:
+            module.register_parameter(f"weight_orig", module.weight)
+            del module._parameters["weight"]
+        
+        if "bias" in module._parameters:
+            module.register_parameter(f"bias_orig", module.bias)
+            del module._parameters["bias"]
+
+
+def initialize_pruning_mask(model, amount, task_id):
+    total_params = sum(p.numel() for p in model.parameters())
+    all_weights_abs = []
+    
+    for name, module in model.named_modules():
+        if not hasattr(module, "weight"):
+            continue
+
+        if isinstance(module, nn.BatchNorm2d):
+            continue
+        
+        all_weights_abs.append(abs(module.cpu().weight.reshape(-1).numpy()))
+        all_weights_abs.append(abs(module.cpu().bias.reshape(-1).numpy()))
+    
+    all_weights_abs = np.concatenate(all_weights_abs)
+    print(f"LEN OF all_weights_abs = {len(all_weights_abs)}")
+    sep = np.percentile(all_weights_abs, amount * 100)
+    print(f"sep = {sep}")
+
+    tot = 0
+    sum_mask = 0
+    for name, module in model.named_modules():
+        if not hasattr(module, "weight"):
+            continue
+
         tot += module.weight.numel()
         tot += module.bias.numel()
         
-        weight_mask = (module.weight < sep).to(module.weight)
+        if isinstance(module, nn.BatchNorm2d):
+            continue
+
+        weight_mask = (abs(module.weight) >= sep).to(module.weight)
         module.register_buffer(f"weight_mask_{task_id}", weight_mask)
-        
-        bias_mask = (module.bias < sep).to(module.bias)
+
+        bias_mask = (abs(module.bias) >= sep).to(module.bias)
         module.register_buffer(f"bias_mask_{task_id}", bias_mask)
+        
+        sum_mask += weight_mask.sum() + bias_mask.sum()
+    
+    print(f"sum_mask = {sum_mask}")
 
     assert total_params == tot
 
@@ -127,8 +166,32 @@ def main(args):
             assert abs(mtl_y - st_y).max() < 1e-9
             initialize_pruning_mask(mtl_net, amount=0.15, task_id=task_id)
 
+    replace_weight_with_weight_orig(mtl_net)
+
     print("AFTER")
     print_params(mtl_net)
+
+    mtl_model = instantiate(mtl_cfg.model)
+    mtl_model.net = mtl_net
+    
+    mask_size = Counter()
+    total_size = 0
+    for k, v in mtl_model.state_dict().items():
+        # if k.endswith("_orig"):
+        #     total_size += v.numel()
+            
+        if "_mask_" in k:
+            task_id = int(k[-1])
+            mask_size[task_id] += v.sum()
+
+            # if k.endswith("_mask_0"):
+            #     orig_k = k[:-len("_mask_x")] + "_orig"
+            #     total_size += mtl_net.state_dict()[orig_k].numel()
+    
+    print(f"mask_size = {mask_size}")
+    print(f"total_size = {total_size}")
+    
+    torch.save({"state_dict": mtl_model.state_dict()}, args.save_ckpt_path)
 
 
 if __name__ == "__main__":

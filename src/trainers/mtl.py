@@ -12,6 +12,7 @@ from src.losses.weighted_losses import NashMTL
 from pydantic.utils import deep_update
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
+import argparse
 
 
 class MTL(pl.LightningModule):
@@ -25,11 +26,17 @@ class MTL(pl.LightningModule):
         optimizer,
         lr_scheduler,
         net_ckpt_path=None,
-        task_mix: dict = {"type": "soft"}
+        task_mix: dict = {"type": "soft"},
+        pruner=None,
     ):
         super().__init__()
 
         self.net = net
+        self.net.set_task_id(0)  # for pruning
+
+        if pruner is not None:
+            self.net = pruner(self.net)
+
         if net_ckpt_path is not None:
             print(f"Load weights from: {net_ckpt_path}")
             load_state_dict(self.net, net_ckpt_path, "net.")
@@ -226,3 +233,62 @@ class MTL(pl.LightningModule):
     def post_process_predictions(self, *args, **kwargs):
         # assert len(self.val_dataloader().dataset.datasets) == 1
         self.net.post_process_predictions(datasets=self.val_dataloader().dataset.datasets, *args, **kwargs)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, required=True)
+    return parser.parse_args()
+    
+
+if __name__ == "__main__":
+    args = parse_args()
+    cfg = OmegaConf.load(args.config)
+    mtl = instantiate(cfg.model)
+    print(mtl)
+    batch = next(iter(mtl.train_dataloader()))
+    print(batch)
+    print(mtl.training_step(batch, 0))
+    
+    mtl.eval()
+    
+    x = torch.randn((16, 1, 101, 64))
+    
+    mtl.net.set_task_id(task_id=0)
+    y1 = mtl.net(task_id=0, x=x)
+    
+    print("=" * 100)
+    for name, module in mtl.net.named_modules():
+        if hasattr(module, "weight"):
+            print(name, module.weight.mean())
+    
+    mtl.net.set_task_id(task_id=0)
+    y1_2 = mtl.net(task_id=0, x=x)
+    
+    print("=" * 100)
+    for name, module in mtl.net.named_modules():
+        if hasattr(module, "weight"):
+            print(name, module.weight.mean())
+    
+    mtl.net.set_task_id(task_id=1)
+    y2 = mtl.net(task_id=1, x=x)
+    
+    print("=" * 100)
+    for name, module in mtl.net.named_modules():
+        if hasattr(module, "weight"):
+            print(name, module.weight.mean())
+            
+    mtl.net.set_task_id(task_id=2)
+    y3 = mtl.net(task_id=2, x=x)
+    
+    print("=" * 100)
+    for name, module in mtl.net.named_modules():
+        if hasattr(module, "weight"):
+            print(name, module.weight.mean())
+
+    print("=" * 100)
+
+    print("y1:", y1.shape, y1.mean())
+    print("y1_2:", y1_2.shape, y1_2.mean())
+    print("y2:", y2.shape, y2.mean())
+    print("y3:", y3.shape, y3.mean())
