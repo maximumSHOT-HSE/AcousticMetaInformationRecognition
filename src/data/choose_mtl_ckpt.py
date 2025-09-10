@@ -50,7 +50,8 @@ def find_mtl_ckpt(exp_dir, tasks):
     scalars_df = scalars_df[scalars_df.step == best_step]
     tag_to_value = {row["tag"]: row["value"] for row in scalars_df.iloc}
     
-    print(best_step_min_rel, best_step)
+    print(f"best_step_min_rel = {best_step_min_rel}")
+    print(f"best_step = {best_step}")
     for task, tag in zip(tasks, tags):
         print(task, "\t", round(tag_to_value[tag] * 100, 1), "\t", round((1 - tag_to_value[tag]) * 100, 1))
 

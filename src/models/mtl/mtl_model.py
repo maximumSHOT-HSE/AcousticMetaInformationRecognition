@@ -2,6 +2,10 @@ import torch
 import torch.nn as nn
 
 
+# def set_task_id_forward_pre_hook(module, input):
+    
+
+
 class MTL_Model(nn.Module):
 
     def __init__(
@@ -12,6 +16,14 @@ class MTL_Model(nn.Module):
         super().__init__()
         self.common = common
         self.task_specific = task_specific
+        self.task_id = 0
+    
+    def set_task_id(self, task_id: int = 0):  
+        # important for mtl pruning
+        # call before forward for correct work of forward_pre_hooks
+        self.task_id = task_id
+        for name, param in self.named_parameters():
+            setattr(param, "task_id", task_id)
 
     def forward(self, task_id=None, *args, **kwargs) -> torch.tensor:
         """

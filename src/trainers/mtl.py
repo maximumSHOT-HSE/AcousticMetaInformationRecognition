@@ -112,6 +112,7 @@ class MTL(pl.LightningModule):
             }
             input_data = self.net.prepare_input_data(task_id=dataset_id, batch=dataset_batch)
             if input_data is not None:
+                self.net.set_task_id(task_id=dataset_id)  # important for mtl pruning
                 student_model_output = self.net(task_id=dataset_id, **input_data)
 
                 model_loss = self.net.calculate_loss(
@@ -163,6 +164,7 @@ class MTL(pl.LightningModule):
                     for c, xs in batch.items()
                 }
                 input_data = self.net.prepare_input_data(task_id=dataset_id, batch=dataset_batch)
+                self.net.set_task_id(task_id=dataset_id)  # important for mtl pruning
                 student_model_output = self.net(task_id=dataset_id, **input_data)
                 model_results = self.net.validate(
                     task_id=dataset_id,
@@ -193,16 +195,16 @@ class MTL(pl.LightningModule):
         result = {}
         with torch.no_grad():
             for dataset_id in dataset_ids:
-                input_data = self.teacher_net.prepare_input_data(
+                input_data = self.net.prepare_input_data(
                     task_id=dataset_id,
                     batch={
                         c: [x for x, i in zip(xs, batch["dataset_id"]) if i == dataset_id]
                         for c, xs in batch.items()
                     }
                 )
-                teacher_model_output = self.teacher_net(task_id=dataset_id, **input_data)
-                # student_model_output = self.net(task_id=dataset_id, **input_data)
-                result[dataset_id] = self.teacher_net.predict(
+                self.net.set_task_id(task_id=dataset_id)  # important for mtl pruning
+                teacher_model_output = self.net(task_id=dataset_id, **input_data)
+                result[dataset_id] = self.net.predict(
                     task_id=dataset_id,
                     model_output=teacher_model_output,
                     # model_output=student_model_output,
@@ -223,4 +225,4 @@ class MTL(pl.LightningModule):
 
     def post_process_predictions(self, *args, **kwargs):
         # assert len(self.val_dataloader().dataset.datasets) == 1
-        self.teacher_net.post_process_predictions(datasets=self.val_dataloader().dataset.datasets, *args, **kwargs)
+        self.net.post_process_predictions(datasets=self.val_dataloader().dataset.datasets, *args, **kwargs)
