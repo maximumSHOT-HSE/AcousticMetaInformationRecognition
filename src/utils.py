@@ -48,18 +48,19 @@ def calculate_number_of_parameters(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters())
 
 
-def load_state_dict(model, ckpt_path, prefix: str = ""):
+def load_state_dict(model, ckpt_path, prefix: str = "", verbose: bool = True):
     
-    print("=" * 100)
-    print("FROM")
-    for k, v in torch.load(ckpt_path, map_location="cuda" if torch.cuda.is_available() else "cpu")["state_dict"].items():
-        print(k, v.shape)
-    print("=" * 100)
-    print("TO")
-    for k, v in model.state_dict().items():
-        print(k, v.shape)
+    if verbose:
+        print("=" * 100)
+        print("FROM")
+        for k, v in torch.load(ckpt_path, map_location="cuda" if torch.cuda.is_available() else "cpu")["state_dict"].items():
+            print(k, v.shape)
+        print("=" * 100)
+        print("TO")
+        for k, v in model.state_dict().items():
+            print(k, v.shape)
 
-    print("=" * 100)
+        print("=" * 100)
     
     new_state_dict = model.state_dict()
     for k, v in torch.load(ckpt_path, map_location="cuda" if torch.cuda.is_available() else "cpu")["state_dict"].items():
@@ -67,7 +68,8 @@ def load_state_dict(model, ckpt_path, prefix: str = ""):
             nk = k[len(prefix):]
             if v.shape == new_state_dict[nk].shape:
                 new_state_dict[nk] = v
-                print(f"Loaded weight: {k}")
+                if verbose:
+                    print(f"Loaded weight: {k}")
     model.load_state_dict(new_state_dict)
 
 

@@ -1,6 +1,6 @@
 submit:
   user_name: mksurkov
-  exp_name: gender_age_cmd_30k_pruning
+  exp_name: gender_age_cmd_30k_c8l_small_decoders
 
 seed: 100
 
@@ -50,8 +50,7 @@ trainer:
 model:
   _target_: src.trainers.mtl.MTL
 
-  net_ckpt_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/data/checkpoints/30k/for_pruning/gender_age_cmd/CA/l1_unstructured.0.15.ckpt
-
+  net_ckpt_path: null
   exp_dir: null
   task_mix:
     type: soft
@@ -59,12 +58,6 @@ model:
     - 0.33333
     - 0.33333
     - 0.33334
-
-  pruner:
-    _target_: src.pruning.mtl_pruning.NetPruner
-    n_tasks: 3
-    module_pruner:
-      _target_: src.pruning.mtl_pruning.MTLPruningMethod
 
   net:
     _target_: src.models.mtl.mtl_model.MTL_Model
@@ -76,9 +69,8 @@ model:
       activation: relu
       conv_dropout: 0
       kernel_size: [3, 3, 3, 3, 3, 3, 3, 3]
-      nb_filters: [21, 21, 21, 21, 21, 21, 21, 21]
+      nb_filters: [21, 21, 21, 21, 21, 21, 21, 18]
       pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 1], [1, 1]]
-      use_attn: true
 
     task_specific:
       _target_: torch.nn.ModuleList
@@ -88,30 +80,27 @@ model:
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [21] 
+        channels: [18] 
         kernel_size: []
         avg_kernel_size: []
-        use_attn: false
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 3
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [21] 
+        channels: [18] 
         kernel_size: []
         avg_kernel_size: []
-        use_attn: false
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 35
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [21] 
+        channels: [18] 
         kernel_size: []
         avg_kernel_size: []
-        use_attn: false
 
   train_dl:
     name: torch.utils.data.DataLoader

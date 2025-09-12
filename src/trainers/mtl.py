@@ -34,12 +34,12 @@ class MTL(pl.LightningModule):
         self.net = net
         self.net.set_task_id(0)  # for pruning
 
-        if pruner is not None:
-            self.net = pruner(self.net)
-
         if net_ckpt_path is not None:
             print(f"Load weights from: {net_ckpt_path}")
             load_state_dict(self.net, net_ckpt_path, "net.")
+
+        if pruner is not None:
+            self.net = pruner(self.net)
 
         self.train_dl = self.build_dataloader(train_dl)
         self.val_dl = self.build_dataloader(val_dl)
