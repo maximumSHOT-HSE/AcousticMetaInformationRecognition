@@ -1,6 +1,6 @@
 submit:
   user_name: mksurkov
-  exp_name: gender_age_cmd_30k_LT4REC_0.1
+  exp_name: gender_cnn_15k
 
 seed: 100
 
@@ -51,29 +51,11 @@ model:
   _target_: src.trainers.mtl.MTL
 
   net_ckpt_path: null
-
   exp_dir: null
   task_mix:
     type: soft
     probs:
-    - 0.33333
-    - 0.33333
-    - 0.33334
-
-  pruner:
-    _target_: src.pruning.mtl_pruning.LT4RECPruner
-    st_cfgs_paths:
-    - /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/30k/gender/inference/config.yaml
-    - /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/30k/age/inference/config.yaml
-    - /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/30k/cmd/inference/config.yaml
-    module_pruner:
-      _target_: src.pruning.mtl_pruning.MTLModulePruningMethod
-
-    attr_names:
-    - weight
-    - bias
-
-    st_amount: 0.10  # 10%
+    - 1.0
 
   net:
     _target_: src.models.mtl.mtl_model.MTL_Model
@@ -85,42 +67,21 @@ model:
       activation: relu
       conv_dropout: 0
       kernel_size: [3, 3, 3, 3, 3, 3, 3, 3]
-      nb_filters: [21, 21, 21, 21, 21, 21, 21, 21]
+      nb_filters: [15, 15, 15, 15, 15, 15, 15, 15]
       pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 1], [1, 1]]
-      use_attn: true
 
     task_specific:
       _target_: torch.nn.ModuleList
       modules:
       - _target_: src.models.cnn.CNNClassifier
+
         n_labels: 2
         use_embeddings: false
         use_log_mel_spec_derivative_over_time: false
 
-        channels: [21] 
+        channels: [15]
         kernel_size: []
         avg_kernel_size: []
-        use_attn: false
-
-      - _target_: src.models.cnn.CNNClassifier
-        n_labels: 3
-        use_embeddings: false
-        use_log_mel_spec_derivative_over_time: false
-
-        channels: [21] 
-        kernel_size: []
-        avg_kernel_size: []
-        use_attn: false
-
-      - _target_: src.models.cnn.CNNClassifier
-        n_labels: 35
-        use_embeddings: false
-        use_log_mel_spec_derivative_over_time: false
-
-        channels: [21] 
-        kernel_size: []
-        avg_kernel_size: []
-        use_attn: false
 
   train_dl:
     name: torch.utils.data.DataLoader
@@ -133,25 +94,13 @@ model:
         is_validation_set: false
         sampler: null
 
-      - name: src.data.bio.age_dataset.AgeDataset
-        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/age/train.yaml
-        is_validation_set: false
-        sampler: null
-      
-      - name: src.data.cmd.cmd_dataset.CmdDataset
-        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/cmd/train.v2.yaml
-        is_validation_set: false
-        sampler: null
-
     batch_sampler:
       name: src.data.concat_batch_sampler.ConcatDatasetBatchSampler
       samplers: null
 
       batch_sizes:
-      - 21
-      - 21
-      - 21
-
+      - 64
+    
     collate_fn:
       _target_: src.data.collators.PadToMaxLenCollator
 
@@ -167,23 +116,13 @@ model:
         data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/gender/val.yaml
         is_validation_set: true
 
-      - name: src.data.bio.age_dataset.AgeDataset
-        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/age/val.yaml
-        is_validation_set: true
-
-      - name: src.data.cmd.cmd_dataset.CmdDataset
-        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/cmd/test.v2.yaml
-        is_validation_set: true
-
     batch_sampler:
       name: src.data.concat_batch_sampler.ConcatDatasetBatchSampler
       samplers: null
 
       batch_sizes:
-      - 21
-      - 21
-      - 21
-
+      - 64
+    
     collate_fn:
       _target_: src.data.collators.PadToMaxLenCollator
 

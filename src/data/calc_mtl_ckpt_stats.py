@@ -41,11 +41,13 @@ def main(args):
                 mask_or = masks.max(dim=0).values
                 total_active_params += mask_or.sum().item()
                 mask_and = masks.min(dim=0).values
-                total_shared_params += mask_and.sum().item()
+                if "common" in k:
+                    total_shared_params += mask_and.sum().item()
                 total_params_to_infer += masks.sum().item()
             else:
                 total_active_params += v.numel()
-                total_shared_params += v.numel()
+                if "common" in k:
+                    total_shared_params += v.numel()
                 total_params_to_infer += v.numel() * args.n_tasks
         else:
             task_id = int(k[-1])

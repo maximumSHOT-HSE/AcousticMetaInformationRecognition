@@ -15,6 +15,25 @@ from omegaconf import OmegaConf
 import argparse
 
 
+def init_mtl_model(mtl_net, seed):
+    torch.manual_seed(seed)
+    for name, param in sorted(mtl_net.common.named_parameters(), key=lambda x: x[0]):
+        if len(param.shape) >= 2:
+            torch.nn.init.kaiming_uniform_(param, nonlinearity="relu")
+        else:
+            if "bias" in name:
+                torch.nn.init.zeros_(param)
+    
+    for decoder in mtl_net.task_specific:
+        torch.manual_seed(seed)
+        for name, param in sorted(decoder.named_parameters(), key=lambda x: x[0]):
+            if len(param.shape) >= 2:
+                torch.nn.init.kaiming_uniform_(param, nonlinearity="relu")
+            else:
+                if "bias" in name:
+                    torch.nn.init.zeros_(param)
+
+
 class MTL(pl.LightningModule):
 
     def __init__(
@@ -28,11 +47,14 @@ class MTL(pl.LightningModule):
         net_ckpt_path=None,
         task_mix: dict = {"type": "soft"},
         pruner=None,
+        seed=100,
     ):
         super().__init__()
 
         self.net = net
         self.net.set_task_id(0)  # for pruning
+
+        init_mtl_model(self.net, seed)
 
         if net_ckpt_path is not None:
             print(f"Load weights from: {net_ckpt_path}")
@@ -245,50 +267,5 @@ if __name__ == "__main__":
     args = parse_args()
     cfg = OmegaConf.load(args.config)
     mtl = instantiate(cfg.model)
-    print(mtl)
-    batch = next(iter(mtl.train_dataloader()))
-    print(batch)
-    print(mtl.training_step(batch, 0))
-    
-    mtl.eval()
-    
-    x = torch.randn((16, 1, 101, 64))
-    
-    mtl.net.set_task_id(task_id=0)
-    y1 = mtl.net(task_id=0, x=x)
-    
-    print("=" * 100)
-    for name, module in mtl.net.named_modules():
-        if hasattr(module, "weight"):
-            print(name, module.weight.mean())
-    
-    mtl.net.set_task_id(task_id=0)
-    y1_2 = mtl.net(task_id=0, x=x)
-    
-    print("=" * 100)
-    for name, module in mtl.net.named_modules():
-        if hasattr(module, "weight"):
-            print(name, module.weight.mean())
-    
-    mtl.net.set_task_id(task_id=1)
-    y2 = mtl.net(task_id=1, x=x)
-    
-    print("=" * 100)
-    for name, module in mtl.net.named_modules():
-        if hasattr(module, "weight"):
-            print(name, module.weight.mean())
-            
-    mtl.net.set_task_id(task_id=2)
-    y3 = mtl.net(task_id=2, x=x)
-    
-    print("=" * 100)
-    for name, module in mtl.net.named_modules():
-        if hasattr(module, "weight"):
-            print(name, module.weight.mean())
-
-    print("=" * 100)
-
-    print("y1:", y1.shape, y1.mean())
-    print("y1_2:", y1_2.shape, y1_2.mean())
-    print("y2:", y2.shape, y2.mean())
-    print("y3:", y3.shape, y3.mean())
+    for name, param in mtl.named_parameters():
+        print(name, param.shape, param.mean().item())

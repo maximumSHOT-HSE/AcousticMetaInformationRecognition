@@ -62,6 +62,16 @@ def load_net(cfg):
     return net
 
 
+def rename_layer_id(state_dict, l_was, l_will):
+    return {
+        k \
+            .replace(f"{l_was}.", f"{l_will}.") \
+            .replace(f"conv{l_was}.", f"conv{l_will}.") \
+            .replace(f"batchnorm{l_was}.", f"batchnorm{l_will}."): v
+        for k, v in state_dict.items()
+    }
+
+
 def init_mtl_model_from_st_model(mtl_model, st_model, task_id):  
     l1 = len(mtl_model.common.cnn)
     t1 = l1 + len(mtl_model.task_specific[task_id].cnn.cnn)
@@ -140,12 +150,29 @@ class LT4RECPruner:
         print_params(mtl_net)
         
         S_mask = Counter()
+        sum_active_mask = 0
+        sum_common_mask = 0
         for k, v in mtl_net.state_dict().items():
             if "_mask_" in k:
                 task_id = int(k[-1])
                 S_mask[task_id] += v.sum().item()
+                
+            if k.endswith("_mask_0"):
+                mask_and = v
+                for task_id in range(n_tasks):
+                    nk = f"{k[:-1]}{task_id}"
+                    if nk in mtl_net.state_dict():
+                        mask_and = torch.stack([mask_and, mtl_net.state_dict()[nk]]).min(dim=0).values
+                    else:
+                        mask_and[:] = 0
+
+                sum_common_mask += mask_and.sum().item()
+        
+        sum_active_mask = sum(S_mask.values()) - (n_tasks - 1) * sum_common_mask
         
         print(S_mask)
+        print(f"sum_active_mask = {sum_active_mask}")
+        print(f"sum_common_mask = {sum_common_mask}")
         
         return mtl_net
 
@@ -203,16 +230,19 @@ class LT4RECPruner:
 
 class ConventionalPruning:
 
-    def __init__(self, mtl_cfg_path, module_pruner, attr_names, st_amount):
+    def __init__(self, mtl_cfg_path, module_pruner, attr_names, st_amount, use_init_weights: bool = False):
         self.mtl_cfg = OmegaConf.load(mtl_cfg_path)
         self.mtl_net = load_net(self.mtl_cfg)
         self.module_pruner = module_pruner
         self.attr_names = attr_names
         self.st_amount = st_amount
+        self.use_init_weights = use_init_weights
 
         self.mtl_net.eval()
 
     def __call__(self, mtl_net):
+        src_state_dict = deepcopy(mtl_net.state_dict())
+        
         mtl_net.load_state_dict(self.mtl_net.state_dict())
         n_tasks = len(self.mtl_net.task_specific)
         with torch.no_grad():
@@ -220,6 +250,10 @@ class ConventionalPruning:
 
         for name, module, attr_name in self.yield_name_module_attr(mtl_net):
             self.module_pruner.__class__.apply(module, attr_name, n_tasks)
+
+        if self.use_init_weights:
+            print(f"RESTORE INIT WEIGHTS AFTER CONVENTIONAL PRUNING")
+            mtl_net.load_state_dict(src_state_dict, strict=False)
 
         return mtl_net
 

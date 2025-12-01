@@ -1,0 +1,193 @@
+submit:
+  user_name: mksurkov
+  exp_name: gender_age_cmd_1M_c8l_conventional_pruning
+
+seed: 100
+
+exp_dir: null
+
+features_extractor: &features_extractor
+  _target_: src.data.mel_spec_builder.MelSpecBuilder
+  sr: 16000  # kHz
+  n_fft: 320
+  win_length: 320
+  hop_length: 160
+  n_mels: 64
+
+trainer:
+  _target_: pytorch_lightning.Trainer
+  devices: auto
+  accelerator: auto
+  strategy: ddp
+  replace_sampler_ddp: false
+  max_steps: &max_steps 100000
+  gradient_clip_val: 20
+  precision: 32
+  log_every_n_steps: 150
+  num_sanity_val_steps: 0
+  sync_batchnorm: true
+  enable_checkpointing: true
+  benchmark: false
+  check_val_every_n_epoch: null
+  val_check_interval: 150
+  num_nodes: 1
+  gpus: 1
+  accumulate_grad_batches: 2
+  logger:
+    _target_: pytorch_lightning.loggers.TensorBoardLogger
+    save_dir: logs
+    name: logs
+  callbacks:
+  - _target_: pytorch_lightning.callbacks.LearningRateMonitor
+  - _target_: pytorch_lightning.callbacks.ModelCheckpoint
+    dirpath: checkpoints
+    save_last: true
+    save_top_k: -1
+    monitor: val/ds_id_0.tot_f1_score
+    mode: max
+    every_n_epochs: 1
+
+model:
+  _target_: src.trainers.mtl.MTL
+
+  net_ckpt_path: null
+  exp_dir: null
+  task_mix:
+    type: soft
+    probs:
+    - 0.33333
+    - 0.33333
+    - 0.33334
+
+  pruner:
+    _target_: src.pruning.mtl_pruning.ConventionalPruning
+    mtl_cfg_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/1M/mtl/c8l/gender_age_cmd/inference/config.yaml
+    module_pruner:
+      _target_: src.pruning.mtl_pruning.MTLModulePruningMethod
+
+    attr_names:
+    - weight
+    - bias
+
+    st_amount: 0.97  # 97%
+
+  net:
+    _target_: src.models.mtl.mtl_model.MTL_Model
+
+    common:
+      _target_: src.models.cnn.CNN
+
+      n_in_channel: 1
+      activation: relu
+      conv_dropout: 0
+      kernel_size: [3, 3, 3, 3, 3, 3, 3, 3]
+      nb_filters: [123, 123, 123, 123, 123, 123, 123, 123]
+      pooling: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 1], [1, 1]]
+
+    task_specific:
+      _target_: torch.nn.ModuleList
+      modules:
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 2
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+
+        channels: [123] 
+        kernel_size: []
+        avg_kernel_size: []
+
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 3
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+
+        channels: [123]
+        kernel_size: []
+        avg_kernel_size: []
+
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 35
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+
+        channels: [123] 
+        kernel_size: []
+        avg_kernel_size: []
+
+  train_dl:
+    name: torch.utils.data.DataLoader
+
+    dataset:
+      name: torch.utils.data.ConcatDataset
+      datasets:
+      - name: src.data.bio.gender_dataset.GenderDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/gender/train.yaml
+        is_validation_set: false
+        sampler: null
+
+      - name: src.data.bio.age_dataset.AgeDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/age/train.yaml
+        is_validation_set: false
+        sampler: null
+      
+      - name: src.data.cmd.cmd_dataset.CmdDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/cmd/train.v2.yaml
+        is_validation_set: false
+        sampler: null
+
+    batch_sampler:
+      name: src.data.concat_batch_sampler.ConcatDatasetBatchSampler
+      samplers: null
+
+      batch_sizes:
+      - 21
+      - 21
+      - 21
+
+    collate_fn:
+      _target_: src.data.collators.PadToMaxLenCollator
+
+    num_workers: 8
+
+  val_dl:
+    name: torch.utils.data.DataLoader
+
+    dataset:
+      name: torch.utils.data.ConcatDataset
+      datasets:
+      - name: src.data.bio.gender_dataset.GenderDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/gender/val.yaml
+        is_validation_set: true
+
+      - name: src.data.bio.age_dataset.AgeDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/age/val.yaml
+        is_validation_set: true
+
+      - name: src.data.cmd.cmd_dataset.CmdDataset
+        data_config_path: /home/jovyan/shares/SR008.fs2/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/cmd/test.v2.yaml
+        is_validation_set: true
+
+    batch_sampler:
+      name: src.data.concat_batch_sampler.ConcatDatasetBatchSampler
+      samplers: null
+
+      batch_sizes:
+      - 21
+      - 21
+      - 21
+
+    collate_fn:
+      _target_: src.data.collators.PadToMaxLenCollator
+
+    num_workers: 8
+
+  optimizer:
+    name: torch.optim.AdamW
+    lr: 1e-3
+    weight_decay: 0.001
+
+  lr_scheduler:
+    name: src.lr_schedulers.linear_warmup_cosine_annealing.CosineAnnealingLinearWarmup
+    first_cycle_steps: *max_steps
+    warmup_ratio: 0.05  # 5% of steps
+    min_lrs: [1e-6]
