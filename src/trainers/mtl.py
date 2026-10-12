@@ -186,6 +186,9 @@ class MTL(pl.LightningModule):
             
             if self.cross_mean_teacher is not None and input_data is not None:
                 for model_id in dataset_ids:
+                    if model_id == dataset_id:
+                        continue
+
                     self.net.set_task_id(task_id=model_id)  # for mtl pruning
                     student_model_output = self.net(task_id=model_id, **input_data)
 
