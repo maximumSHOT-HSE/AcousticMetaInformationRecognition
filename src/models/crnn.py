@@ -32,7 +32,7 @@ class CRNN(nn.Module):
         loss: dict = {},
         augs: dict = {},
         freeze: bool = False,
-        normalization: str = "batch",
+        normalization: str = "layer",
         pooling=[],
         input_name: str = None,
         fc_adapter: dict = None,

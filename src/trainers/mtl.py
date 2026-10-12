@@ -55,12 +55,11 @@ class MTL(pl.LightningModule):
         super().__init__()
 
         self.net = net
-        self.teacher_net = deepcopy(net)
-
         self.net.set_task_id(0)  # for pruning
-        self.teacher_net.set_task_id(0)
-
         init_mtl_model(self.net, seed)
+
+        self.teacher_net = deepcopy(net)
+        self.teacher_net.set_task_id(0)
 
         if net_ckpt_path is not None:
             print(f"Load weights from: {net_ckpt_path}")

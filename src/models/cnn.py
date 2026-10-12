@@ -52,7 +52,7 @@ class CNN(nn.Module):
         kernel_size=[3, 3, 3],
         nb_filters=[64, 64, 64],
         pooling=[(1, 4), (1, 4), (1, 4)],
-        normalization="batch",
+        normalization="layer",
         freeze: bool = False,
         adapters: list = None,
         use_attn: bool = False
@@ -186,7 +186,7 @@ class CNNClassifier(nn.Module):
         avg_kernel_size: List[List[int]] = None,
         freeze: bool = False,
         augs: dict = {},
-        normalization: str = "batch",
+        normalization: str = "layer",
         pooling=[],
         input_name: str = None,
         use_attn: bool = True
