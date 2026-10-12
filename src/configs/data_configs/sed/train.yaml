@@ -1,0 +1,13 @@
+parts:
+  strong_train:
+    meta: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/data/DCASE_task_4/from_pseudo/dcase_task_4_data/manifests/strong_train.features.tsv
+
+  external_strong_train:
+    meta: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/data/DCASE_task_4/from_pseudo/dcase_task_4_data/manifests/external_strong_train.features.tsv
+
+  weak:
+    meta: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/data/DCASE_task_4/from_pseudo/dcase_task_4_data/manifests/weak_train.features.tsv
+
+  unlabel_in_domain:
+    meta: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/data/DCASE_task_4/from_pseudo/dcase_task_4_data/manifests/unlabeled_train.features.tsv
+

@@ -13,7 +13,9 @@ TARGET_METRICS = {
     "gender": ("tot_accuracy_score", 0.962, "max"),
     "age": ("tot_accuracy_score", 0.672, "max"),
     "diar": ("DER.libri2mix", 0.134, "min"),
-    "cmd": ("tot_accuracy_score", 0.945, "max")
+    "cmd": ("tot_accuracy_score", 0.945, "max"),
+    "sed": ("f_measure.devtest", 0.633, "max"),
+    "asc": ("tot_f1_score", 0.493, "max")
 }
 
 def get_parser():

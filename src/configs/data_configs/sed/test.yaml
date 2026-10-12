@@ -1,0 +1,3 @@
+parts:
+  devtest:
+    meta: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/data/DCASE_task_4/from_pseudo/dcase_task_4_data/manifests/devtest.features.tsv

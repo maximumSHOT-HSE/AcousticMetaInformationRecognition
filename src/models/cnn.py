@@ -293,7 +293,7 @@ class CNNClassifier(nn.Module):
 
     def calculate_distillation_loss(self, student_model_output, teacher_model_output):
         student_weak_pred = student_model_output
-        teacher_weak_pred  = teacher_model_output
+        teacher_weak_pred = teacher_model_output
         return F.mse_loss(input=F.softmax(student_weak_pred, dim=-1), target=F.softmax(teacher_weak_pred, dim=-1))
 
     def validate(self, model_output, batch, *args, **kwargs):

@@ -68,6 +68,7 @@ def main(args):
             file["strong_logits"],  # [T, n_labels]
             file["weak_logits"]     # [n_labels]
         ), total=len(file["filenames"])):
+            print(filename)
             if filename not in filename_to_duration:
                 n_skipped += 1
                 continue

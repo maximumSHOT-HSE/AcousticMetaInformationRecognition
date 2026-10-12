@@ -44,21 +44,28 @@ class MTL(pl.LightningModule):
         val_dl,
         optimizer,
         lr_scheduler,
+        weight_scheduler=None,
         net_ckpt_path=None,
         task_mix: dict = {"type": "soft"},
         pruner=None,
         seed=100,
+        cross_mean_teacher: dict = None,
+        ema_factor: float = 0.999
     ):
         super().__init__()
 
         self.net = net
+        self.teacher_net = deepcopy(net)
+
         self.net.set_task_id(0)  # for pruning
+        self.teacher_net.set_task_id(0)
 
         init_mtl_model(self.net, seed)
 
         if net_ckpt_path is not None:
             print(f"Load weights from: {net_ckpt_path}")
             load_state_dict(self.net, net_ckpt_path, "net.")
+            load_state_dict(self.teacher_net, net_ckpt_path, "teacher_net.")
 
         if pruner is not None:
             self.net = pruner(self.net)
@@ -70,8 +77,11 @@ class MTL(pl.LightningModule):
 
         self.optimizer = optimizer
         self.lr_scheduler = lr_scheduler
+        self.weight_scheduler = weight_scheduler
         self.exp_dir = exp_dir
         self.task_mix = task_mix
+        self.cross_mean_teacher = cross_mean_teacher
+        self.ema_factor = ema_factor
 
     def clear_buffers(self):
         self.val_steps_buffers = defaultdict(list)
@@ -119,6 +129,12 @@ class MTL(pl.LightningModule):
         lr_scheduler_cfg["optimizer"] = self.optimizer
         self.lr_scheduler = instantiate(lr_scheduler_cfg)
 
+        if self.weight_scheduler is not None:
+            weight_scheduler_cfg = OmegaConf.to_container(self.weight_scheduler, resolve=False)
+            weight_scheduler_cfg["_target_"] = weight_scheduler_cfg["name"]
+            del weight_scheduler_cfg["name"]
+            self.weight_scheduler = instantiate(weight_scheduler_cfg)
+
         opts = {
             "optimizer": self.optimizer,
             "lr_scheduler": {
@@ -127,6 +143,20 @@ class MTL(pl.LightningModule):
             }
         }
         return opts
+
+    def update_ema(self, alpha, global_step, model, ema_model):
+        alpha = min(1 - 1 / (global_step + 1), alpha)
+        for model_params, ema_params in zip(model.parameters(), ema_model.parameters()):
+            ema_params.data.mul_(alpha).add_(model_params.data, alpha=1 - alpha)
+
+    def on_before_zero_grad(self, *args, **kwargs):
+        if self.weight_scheduler is not None:
+            self.update_ema(
+                self.ema_factor,
+                self.weight_scheduler.get_step_num(),
+                self.net,
+                self.teacher_net,
+            )
 
     def training_step(self, batch, batch_indx):
         dataset_ids = list(range(len(self.train_dataloader().dataset.datasets)))
@@ -154,6 +184,21 @@ class MTL(pl.LightningModule):
                 model_loss = torch.tensor(0.0)
 
             losses.append(model_loss)
+            
+            if self.cross_mean_teacher is not None and input_data is not None:
+                for model_id in dataset_ids:
+                    self.net.set_task_id(task_id=model_id)  # for mtl pruning
+                    student_model_output = self.net(task_id=model_id, **input_data)
+
+                    with torch.no_grad():
+                        teacher_model_output = self.teacher_net(task_id=model_id, **input_data)
+
+                    distillation_loss = self.net.calculate_distillation_loss(
+                        task_id=model_id,
+                        student_model_output=student_model_output,
+                        teacher_model_output=teacher_model_output
+                    )
+                    cross_mean_teacher_losses.append(distillation_loss)
 
         if self.task_mix.type == "hard":
             task_id = np.random.choice(a=dataset_ids, p=self.task_mix.probs)
@@ -173,6 +218,15 @@ class MTL(pl.LightningModule):
 
         total_loss = supervised_loss
 
+        if self.cross_mean_teacher is not None:
+            cross_mean_teacher_loss = sum(cross_mean_teacher_losses)
+            cross_mean_teacher_weight = self.weight_scheduler._get_lr() * self.cross_mean_teacher.max_weight
+
+            self.log("train/cross_mean_teacher_loss", cross_mean_teacher_loss)
+            self.log("train/cross_mean_teacher_weight", cross_mean_teacher_weight)
+
+            total_loss += cross_mean_teacher_loss * cross_mean_teacher_weight
+
         self.log("train/supervised_loss", supervised_loss)
         self.log("train/total_loss", total_loss)
         for i, loss_value in enumerate(losses):
@@ -182,6 +236,8 @@ class MTL(pl.LightningModule):
 
     def lr_scheduler_step(self, *args, **kwargs):
         self.lr_scheduler.step()
+        if self.weight_scheduler is not None:
+            self.weight_scheduler.step()
 
     def validation_step(self, batch, batch_indx):
         dataset_ids = set(torch.stack(batch["dataset_id"]).reshape(-1).tolist())
