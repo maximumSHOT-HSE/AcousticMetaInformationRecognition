@@ -55,10 +55,10 @@ model:
   task_mix:
     type: soft
     probs:
-    - 0.25
-    - 0.25
-    - 0.25
-    - 0.25
+    - 0.30
+    - 0.30
+    - 0.30
+    - 0.10
 
   net:
     _target_: src.models.mtl.mtl_model.MTL_Model
@@ -72,6 +72,7 @@ model:
       kernel_size: [3, 3, 3, 3]
       nb_filters: [21, 21, 21, 21]
       pooling: [[2, 2], [2, 2], [1, 2], [1, 2]]
+      normalization: layer
 
     task_specific:
       _target_: torch.nn.ModuleList
@@ -84,6 +85,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 3
@@ -93,6 +95,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 35
@@ -102,6 +105,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 10
@@ -111,6 +115,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
   train_dl:
     name: torch.utils.data.DataLoader
