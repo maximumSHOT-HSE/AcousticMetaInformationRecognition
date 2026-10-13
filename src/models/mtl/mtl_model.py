@@ -38,6 +38,28 @@ class MTL_Model(nn.Module):
             for task_model in self.task_specific
         ]
 
+    def forward_common(self, **input_data):
+        return self.common(**input_data)
+
+    def forward_head(self, task_id, common_output, **input_data):
+        self.set_task_id(task_id)
+        return self.task_specific[task_id](**{**input_data, **common_output})
+
+    def can_reuse_common(self):
+        # Task-specific pruning masks require separate encoder forwards.
+        if any(
+            "_mask_" in name for name, _ in self.common.named_buffers()
+        ):
+            return False
+        # Preserve repeated-forward semantics for older BN/dropout configs.
+        return not any(
+            module.training and (
+                isinstance(module, nn.modules.batchnorm._BatchNorm)
+                or isinstance(module, nn.modules.dropout._DropoutNd) and module.p > 0
+            )
+            for module in self.common.modules()
+        )
+
     def prepare_input_data(self, task_id, *args, **kwargs):
         return self.task_specific[task_id].prepare_input_data(*args, **kwargs)
 

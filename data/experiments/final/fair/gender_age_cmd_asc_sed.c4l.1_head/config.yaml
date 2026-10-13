@@ -1,0 +1,294 @@
+submit:
+  user_name: mksurkov
+  exp_name: fair_gender_age_cmd_asc_sed.c4l.1_head
+seed: 100
+exp_dir: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head
+features_extractor:
+  _target_: src.data.mel_spec_builder.MelSpecBuilder
+  sr: 16000
+  n_fft: 320
+  win_length: 320
+  hop_length: 160
+  n_mels: 64
+trainer:
+  _target_: pytorch_lightning.Trainer
+  devices: auto
+  accelerator: auto
+  strategy: ddp
+  replace_sampler_ddp: false
+  max_steps: 100000
+  gradient_clip_val: 20
+  precision: 32
+  log_every_n_steps: 150
+  num_sanity_val_steps: 0
+  sync_batchnorm: true
+  enable_checkpointing: true
+  benchmark: false
+  check_val_every_n_epoch: null
+  val_check_interval: 1500
+  num_nodes: 1
+  gpus: 1
+  accumulate_grad_batches: 2
+  logger:
+    _target_: pytorch_lightning.loggers.TensorBoardLogger
+    save_dir: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head/logs
+    name: logs
+  callbacks:
+  - _target_: pytorch_lightning.callbacks.LearningRateMonitor
+  - _target_: pytorch_lightning.callbacks.ModelCheckpoint
+    dirpath: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head/checkpoints
+    save_last: true
+    save_top_k: -1
+    monitor: val/ds_id_0.tot_f1_score
+    mode: max
+    every_n_epochs: 1
+model:
+  _target_: src.trainers.mtl.MTL
+  net_ckpt_path: null
+  exp_dir: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head
+  task_mix:
+    type: soft
+    probs:
+    - 0.225
+    - 0.225
+    - 0.225
+    - 0.1
+    - 0.225
+  net:
+    _target_: src.models.mtl.mtl_model.MTL_Model
+    common:
+      _target_: src.models.cnn.CNN
+      n_in_channel: 1
+      activation: relu
+      conv_dropout: 0
+      kernel_size:
+      - 3
+      - 3
+      - 3
+      - 3
+      nb_filters:
+      - 21
+      - 21
+      - 21
+      - 21
+      pooling:
+      - - 2
+        - 2
+      - - 2
+        - 2
+      - - 1
+        - 2
+      - - 1
+        - 2
+      normalization: layer
+    task_specific:
+      _target_: torch.nn.ModuleList
+      modules:
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 2
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+        channels:
+        - 21
+        - 21
+        - 21
+        - 21
+        - 21
+        kernel_size:
+        - 3
+        - 3
+        - 3
+        - 3
+        avg_kernel_size:
+        - - 1
+          - 2
+        - - 1
+          - 2
+        - - 1
+          - 1
+        - - 1
+          - 1
+        normalization: layer
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 3
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+        channels:
+        - 21
+        - 21
+        - 21
+        - 21
+        - 21
+        kernel_size:
+        - 3
+        - 3
+        - 3
+        - 3
+        avg_kernel_size:
+        - - 1
+          - 2
+        - - 1
+          - 2
+        - - 1
+          - 1
+        - - 1
+          - 1
+        normalization: layer
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 35
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+        channels:
+        - 21
+        - 21
+        - 21
+        - 21
+        - 21
+        kernel_size:
+        - 3
+        - 3
+        - 3
+        - 3
+        avg_kernel_size:
+        - - 1
+          - 2
+        - - 1
+          - 2
+        - - 1
+          - 1
+        - - 1
+          - 1
+        normalization: layer
+      - _target_: src.models.cnn.CNNClassifier
+        n_labels: 10
+        use_embeddings: false
+        use_log_mel_spec_derivative_over_time: false
+        channels:
+        - 21
+        - 21
+        - 21
+        - 21
+        - 21
+        kernel_size:
+        - 3
+        - 3
+        - 3
+        - 3
+        avg_kernel_size:
+        - - 1
+          - 2
+        - - 1
+          - 2
+        - - 1
+          - 1
+        - - 1
+          - 1
+        normalization: layer
+      - _target_: src.models.crnn.CRNN
+        channels:
+        - 21
+        - 64
+        - 128
+        - 208
+        - 208
+        kernel_size:
+        - 3
+        - 3
+        - 3
+        - 3
+        avg_kernel_size:
+        - - 1
+          - 2
+        - - 1
+          - 2
+        - - 1
+          - 1
+        - - 1
+          - 1
+        rnn_input_size: 208
+        rnn_hidden_size:
+        - 208
+        median_filter_size: 7
+        normalization: layer
+        loss:
+          type: pseudo
+  train_dl:
+    name: torch.utils.data.DataLoader
+    dataset:
+      name: torch.utils.data.ConcatDataset
+      datasets:
+      - name: src.data.bio.gender_dataset.GenderDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/gender/train.yaml
+        is_validation_set: false
+        sampler: null
+      - name: src.data.bio.age_dataset.AgeDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/age/train.yaml
+        is_validation_set: false
+        sampler: null
+      - name: src.data.cmd.cmd_dataset.CmdDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/cmd/train.v2.yaml
+        is_validation_set: false
+        sampler: null
+      - name: src.data.asc.asc_dataset.AscDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/asc/train.yaml
+        is_validation_set: false
+        sampler: null
+      - name: src.data.sed.sed_dataset.SedDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/sed/train.yaml
+        is_validation_set: false
+        sampler: null
+    batch_sampler:
+      name: src.data.concat_batch_sampler.ConcatDatasetBatchSampler
+      samplers: null
+      batch_sizes:
+      - 21
+      - 21
+      - 21
+      - 21
+      - 21
+    collate_fn:
+      _target_: src.data.collators.PadToMaxLenCollator
+    num_workers: 8
+  val_dl:
+    name: torch.utils.data.DataLoader
+    dataset:
+      name: torch.utils.data.ConcatDataset
+      datasets:
+      - name: src.data.bio.gender_dataset.GenderDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/gender/val.yaml
+        is_validation_set: true
+      - name: src.data.bio.age_dataset.AgeDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/bio/age/val.yaml
+        is_validation_set: true
+      - name: src.data.cmd.cmd_dataset.CmdDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/cmd/test.v2.yaml
+        is_validation_set: true
+      - name: src.data.asc.asc_dataset.AscDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/asc/test.yaml
+        is_validation_set: true
+      - name: src.data.sed.sed_dataset.SedDataset
+        data_config_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/src/configs/data_configs/sed/test.yaml
+        is_validation_set: true
+    batch_sampler:
+      name: src.data.concat_batch_sampler.ConcatDatasetBatchSampler
+      samplers: null
+      batch_sizes:
+      - 21
+      - 21
+      - 21
+      - 21
+      - 21
+    collate_fn:
+      _target_: src.data.collators.PadToMaxLenCollator
+    num_workers: 8
+  optimizer:
+    name: torch.optim.AdamW
+    lr: 1e-3
+    weight_decay: 0.001
+  lr_scheduler:
+    name: src.lr_schedulers.linear_warmup_cosine_annealing.CosineAnnealingLinearWarmup
+    first_cycle_steps: 100000
+    warmup_ratio: 0.05
+    min_lrs:
+    - 1e-6
+  cross_mean_teacher: null

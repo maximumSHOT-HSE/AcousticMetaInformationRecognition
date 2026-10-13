@@ -68,6 +68,10 @@ class MTL(pl.LightningModule):
 
         if pruner is not None:
             self.net = pruner(self.net)
+            # Keep teacher parameters and task masks aligned with the student.
+            self.teacher_net = pruner(self.teacher_net)
+
+        self.teacher_net.requires_grad_(False)
 
         self.train_dl = self.build_dataloader(train_dl)
         self.val_dl = self.build_dataloader(val_dl)
@@ -171,7 +175,15 @@ class MTL(pl.LightningModule):
             input_data = self.net.prepare_input_data(task_id=dataset_id, batch=dataset_batch)
             if input_data is not None:
                 self.net.set_task_id(task_id=dataset_id)  # important for mtl pruning
-                student_model_output = self.net(task_id=dataset_id, **input_data)
+                student_features = (
+                    self.net.forward_common(**input_data)
+                    if self.net.can_reuse_common() else None
+                )
+                student_model_output = (
+                    self.net.forward_head(dataset_id, student_features, **input_data)
+                    if student_features is not None
+                    else self.net(task_id=dataset_id, **input_data)
+                )
 
                 model_loss = self.net.calculate_loss(
                     task_id=dataset_id,
@@ -185,15 +197,30 @@ class MTL(pl.LightningModule):
             losses.append(model_loss)
             
             if self.cross_mean_teacher is not None and input_data is not None:
+                with torch.no_grad():
+                    self.teacher_net.set_task_id(dataset_id)
+                    teacher_features = (
+                        self.teacher_net.forward_common(**input_data)
+                        if self.teacher_net.can_reuse_common() else None
+                    )
                 for model_id in dataset_ids:
                     if model_id == dataset_id:
                         continue
 
                     self.net.set_task_id(task_id=model_id)  # for mtl pruning
-                    student_model_output = self.net(task_id=model_id, **input_data)
+                    student_model_output = (
+                        self.net.forward_head(model_id, student_features, **input_data)
+                        if student_features is not None
+                        else self.net(task_id=model_id, **input_data)
+                    )
 
                     with torch.no_grad():
-                        teacher_model_output = self.teacher_net(task_id=model_id, **input_data)
+                        self.teacher_net.set_task_id(model_id)
+                        teacher_model_output = (
+                            self.teacher_net.forward_head(model_id, teacher_features, **input_data)
+                            if teacher_features is not None
+                            else self.teacher_net(task_id=model_id, **input_data)
+                        )
 
                     distillation_loss = self.net.calculate_distillation_loss(
                         task_id=model_id,
@@ -227,7 +254,7 @@ class MTL(pl.LightningModule):
             self.log("train/cross_mean_teacher_loss", cross_mean_teacher_loss)
             self.log("train/cross_mean_teacher_weight", cross_mean_teacher_weight)
 
-            total_loss += cross_mean_teacher_loss * cross_mean_teacher_weight
+            total_loss = supervised_loss + cross_mean_teacher_loss * cross_mean_teacher_weight
 
         self.log("train/supervised_loss", supervised_loss)
         self.log("train/total_loss", total_loss)
