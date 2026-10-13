@@ -58,11 +58,11 @@ model:
   task_mix:
     type: soft
     probs:
-    - 0.2
-    - 0.2
-    - 0.2
-    - 0.2
-    - 0.2
+    - 0.225
+    - 0.225
+    - 0.225
+    - 0.1
+    - 0.225
 
   net:
     _target_: src.models.mtl.mtl_model.MTL_Model
@@ -76,6 +76,7 @@ model:
       kernel_size: [3, 3, 3, 3]
       nb_filters: [21, 21, 21, 21]
       pooling: [[2, 2], [2, 2], [1, 2], [1, 2]]
+      normalization: layer
 
     task_specific:
       _target_: torch.nn.ModuleList
@@ -88,6 +89,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 3
@@ -97,6 +99,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 35
@@ -106,6 +109,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.cnn.CNNClassifier
         n_labels: 10
@@ -115,6 +119,7 @@ model:
         channels: [21, 21, 21, 21, 21] 
         kernel_size: [3, 3, 3, 3]
         avg_kernel_size: [[1, 2], [1, 2], [1, 1], [1, 1]]
+        normalization: layer
 
       - _target_: src.models.crnn.CRNN
         channels: [21, 64, 128, 208, 208] 
@@ -123,6 +128,7 @@ model:
         rnn_input_size: 208
         rnn_hidden_size: [208]
         median_filter_size: 7
+        normalization: layer
         loss:
           type: pseudo
 
