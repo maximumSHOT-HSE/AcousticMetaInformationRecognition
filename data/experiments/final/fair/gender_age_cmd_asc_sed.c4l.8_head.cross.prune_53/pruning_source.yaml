@@ -43,6 +43,14 @@ trainer:
     mode: max
     every_n_epochs: 1
 model:
+  weight_scheduler:
+    name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 10000
+    start_annealing: 20000
+    max_steps: 100000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.0
   _target_: src.trainers.mtl.MTL
   net_ckpt_path: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.8_head.cross/checkpoints/last.ckpt
   exp_dir: /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.8_head.cross

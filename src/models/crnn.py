@@ -247,7 +247,7 @@ class CRNN(nn.Module):
                         val_step["original_filename"],
                         val_step["duration"]
                     ):
-                        arr = median_filter(np.transpose(sample_strong_pred.cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
+                        arr = median_filter(np.transpose(sample_strong_pred.float().cpu().numpy(), (1, 0))[:T, :], size=(median_filter_size, 1))
                         arrs.append(arr)
                         original_filenames.append(original_filename)
                         durations.append(duration)

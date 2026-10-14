@@ -13,6 +13,7 @@ from pydantic.utils import deep_update
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
 import argparse
+from src.trainers.cross_pairs import sample_cross_targets
 
 
 def init_mtl_model(mtl_net, seed):
@@ -53,6 +54,9 @@ class MTL(pl.LightningModule):
         ema_factor: float = 0.999
     ):
         super().__init__()
+
+        if cross_mean_teacher is not None and weight_scheduler is None:
+            raise ValueError("cross_mean_teacher requires model.weight_scheduler")
 
         self.net = net
         self.net.set_task_id(0)  # for pruning
@@ -197,16 +201,17 @@ class MTL(pl.LightningModule):
             losses.append(model_loss)
             
             if self.cross_mean_teacher is not None and input_data is not None:
+                target_ids, pair_weight = sample_cross_targets(
+                    dataset_ids, dataset_id,
+                    self.cross_mean_teacher.get("targets_per_source"),
+                )
                 with torch.no_grad():
                     self.teacher_net.set_task_id(dataset_id)
                     teacher_features = (
                         self.teacher_net.forward_common(**input_data)
                         if self.teacher_net.can_reuse_common() else None
                     )
-                for model_id in dataset_ids:
-                    if model_id == dataset_id:
-                        continue
-
+                for model_id in target_ids:
                     self.net.set_task_id(task_id=model_id)  # for mtl pruning
                     student_model_output = (
                         self.net.forward_head(model_id, student_features, **input_data)
@@ -227,7 +232,7 @@ class MTL(pl.LightningModule):
                         student_model_output=student_model_output,
                         teacher_model_output=teacher_model_output
                     )
-                    cross_mean_teacher_losses.append(distillation_loss)
+                    cross_mean_teacher_losses.append(distillation_loss * pair_weight)
 
         if self.task_mix.type == "hard":
             task_id = np.random.choice(a=dataset_ids, p=self.task_mix.probs)
@@ -248,6 +253,7 @@ class MTL(pl.LightningModule):
         total_loss = supervised_loss
 
         if self.cross_mean_teacher is not None:
+            self.log("train/cross_pairs", float(len(cross_mean_teacher_losses)))
             cross_mean_teacher_loss = sum(cross_mean_teacher_losses)
             cross_mean_teacher_weight = self.weight_scheduler._get_lr() * self.cross_mean_teacher.max_weight
 
