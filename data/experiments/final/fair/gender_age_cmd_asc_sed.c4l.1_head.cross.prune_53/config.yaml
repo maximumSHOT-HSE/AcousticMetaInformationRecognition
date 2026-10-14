@@ -299,6 +299,14 @@ model:
     warmup_ratio: 0.05
     min_lrs:
     - 1e-6
+  weight_scheduler:
+    name: src.schedulers.exponential_ramp_up_scheduler.ExponentialRampUpScheduler
+    ramp_up_steps: 10000
+    start_annealing: 20000
+    max_steps: 100000
+    exp_factor: -5
+    max_value: 1
+    min_value: 0.0
   cross_mean_teacher:
     max_weight: 0.5
   pruner:
