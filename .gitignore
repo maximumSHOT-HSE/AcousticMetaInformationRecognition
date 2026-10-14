@@ -174,3 +174,7 @@ data/experiments/final/fair/*
 data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.fast/*
 !data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.fast/config.yaml
 !data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.fast/README.md
+!data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.8gpu/
+data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.8gpu/*
+!data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.8gpu/config.yaml
+!data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.8gpu/README.md

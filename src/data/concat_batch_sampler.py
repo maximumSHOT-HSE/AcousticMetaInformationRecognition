@@ -4,11 +4,12 @@ import numpy as np
 
 class ConcatDatasetBatchSampler(Sampler):
     
-    def __init__(self, samplers, batch_sizes, epoch=0):
+    def __init__(self, samplers, batch_sizes, epoch=0, dataset_lengths=None):
         super().__init__()        
         self.batch_sizes = batch_sizes
         self.samplers = samplers
-        self.offsets = [0] + np.cumsum([len(x) for x in self.samplers]).tolist()[:-1]
+        lengths = dataset_lengths if dataset_lengths is not None else [len(x) for x in self.samplers]
+        self.offsets = [0] + np.cumsum(lengths).tolist()[:-1]
         self.epoch = epoch
         self.set_epoch(self.epoch)
 

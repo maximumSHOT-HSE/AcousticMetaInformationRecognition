@@ -51,7 +51,8 @@ class MTL(pl.LightningModule):
         pruner=None,
         seed=100,
         cross_mean_teacher: dict = None,
-        ema_factor: float = 0.999
+        ema_factor: float = 0.999,
+        distributed_data: bool = False,
     ):
         super().__init__()
 
@@ -77,6 +78,10 @@ class MTL(pl.LightningModule):
 
         self.teacher_net.requires_grad_(False)
 
+        self.distributed_data = distributed_data
+        self.data_seed = seed
+        self._distributed_loaders_ready = False
+
         self.train_dl = self.build_dataloader(train_dl)
         self.val_dl = self.build_dataloader(val_dl)
 
@@ -92,6 +97,24 @@ class MTL(pl.LightningModule):
 
     def clear_buffers(self):
         self.val_steps_buffers = defaultdict(list)
+
+    def setup(self, stage=None):
+        if not self.distributed_data or self.trainer.world_size <= 1:
+            return
+        if self._distributed_loaders_ready:
+            return
+        from src.data.distributed_mtl import distributed_train_loader, distributed_val_loader
+        if self.train_dl is not None:
+            self.train_dl = distributed_train_loader(
+                self.train_dl, self.trainer.world_size, self.global_rank, self.data_seed)
+        if self.val_dl is not None:
+            self.val_dl = distributed_val_loader(
+                self.val_dl, self.trainer.world_size, self.global_rank)
+        self._distributed_loaders_ready = True
+
+    def on_train_epoch_start(self):
+        if self._distributed_loaders_ready and self.train_dl is not None:
+            self.train_dl.batch_sampler.set_epoch(self.current_epoch)
 
     def build_dataloader(self, dl):
         if dl is None:
@@ -292,9 +315,18 @@ class MTL(pl.LightningModule):
                     input_data=input_data,
                     batch=dataset_batch
                 )
-                self.val_steps_buffers[dataset_id].append(model_results)
+                if self._distributed_loaders_ready:
+                    from src.data.distributed_mtl import cpu_tree
+                    indices = [int(i) for i in dataset_batch['_validation_index']]
+                    self.val_steps_buffers[dataset_id].append((indices, cpu_tree(model_results)))
+                else:
+                    self.val_steps_buffers[dataset_id].append(model_results)
 
     def on_validation_epoch_end(self):
+        if self._distributed_loaders_ready:
+            self._distributed_validation_end()
+            self.clear_buffers()
+            return
         if os.environ.get("DEBUG") or (not self.trainer.sanity_checking):
             logs = {}
             for dataset_id, val_steps in self.val_steps_buffers.items():
@@ -309,6 +341,33 @@ class MTL(pl.LightningModule):
             self.log_dict(logs)
 
         self.clear_buffers()
+
+    def _distributed_validation_end(self):
+        from src.data.distributed_mtl import merge_validation_records
+        import torch.distributed as dist
+        if self.trainer.sanity_checking and not os.environ.get('DEBUG'):
+            return
+        # Only rank zero materializes all predictions and runs expensive SED scoring.
+        gathered = [None] * dist.get_world_size() if self.global_rank == 0 else None
+        dist.gather_object(dict(self.val_steps_buffers), gathered, dst=0)
+        payload = [None]
+        if self.global_rank == 0:
+            try:
+                logs = {}
+                for task_id, batches in merge_validation_records(gathered).items():
+                    metrics = self.net.collect_validation_metrics(
+                        task_id=task_id, val_steps=batches,
+                        dataset=self.val_dl.dataset.datasets[task_id])
+                    logs.update({f'val/ds_id_{task_id}.{k}': v for k, v in metrics.items()})
+                payload[0] = (logs, None)
+            except Exception as error:
+                payload[0] = ({}, repr(error))
+        # All ranks need identical monitor values for checkpoint callbacks.
+        dist.broadcast_object_list(payload, src=0)
+        logs, error = payload[0]
+        if error is not None:
+            raise RuntimeError(f'Distributed validation failed on rank zero: {error}')
+        self.log_dict(logs, sync_dist=False)
 
     def predict_step(self, batch, batch_idx: int, dataloader_idx: int = None):
         dataset_ids = set(torch.stack(batch["dataset_id"]).reshape(-1).tolist())
