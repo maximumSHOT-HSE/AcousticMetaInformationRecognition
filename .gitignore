@@ -163,6 +163,11 @@ cython_debug/
 
 data/experiments/**/log.txt
 
+# Sequential experiment runner output and lock.
+/queue_logs/
+/.experiment_queue.lock
+/queue.log
+
 # Keep the auxiliary speed experiment reviewable; generated data stay ignored.
 !data/experiments/
 data/experiments/*
