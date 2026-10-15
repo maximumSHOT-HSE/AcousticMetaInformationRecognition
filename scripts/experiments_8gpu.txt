@@ -19,6 +19,10 @@
 /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/sed_asc.c4l.1_head
 /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/sed_asc.c4l.8_head.cross
 /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/sed_asc.c4l.8_head
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc.c4l
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc.c4l.cross
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_sed.c4l.1_head
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_sed.c4l.1_head.cross
 /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.cross.prune_53
 /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.1_head.prune_53
 /home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc_sed.c4l.8_head.cross.prune_53

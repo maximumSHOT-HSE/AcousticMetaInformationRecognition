@@ -27,3 +27,20 @@ Cross использует ту же сумму потерь по чужим п�
 Перед pruning завершите соответствующий новый 8-GPU baseline и проверьте checkpoints/last.ckpt: по этому пути может ещё находиться checkpoint прошлого запуска. pruning_source.yaml — метаданные для загрузки модели, не самостоятельный training entrypoint; они не изменены.
 
 Существующие результаты не удалялись, пути logger/checkpoints сохранены. TensorBoard создаст новую version_N; при анализе выбирайте только новую версию. Старый choose_mtl_ckpt читает всю папку logs рекурсивно и может смешать версии. Кроме того, DDP validation оценивает полные датасеты, поэтому старые single-GPU метрики на усечённых подмножествах нельзя автоматически объединять с новыми.
+
+## Чистое сравнение cross на четырёх задачах
+
+Добавлены четыре независимых запуска:
+
+- gender_age_cmd_asc.c4l — Gender + Age + CMD + ASC, без cross.
+- gender_age_cmd_asc.c4l.cross — та же модель с cross.
+- gender_age_cmd_sed.c4l.1_head — Gender + Age + CMD + SED, без cross.
+- gender_age_cmd_sed.c4l.1_head.cross — та же модель с cross.
+
+Внутри каждой пары различаются только cross_mean_teacher (null или max_weight=0.5), имя и пути результатов. У всех четырёх веса supervised-задач [0.25,0.25,0.25,0.25], seed=100, GroupNorm, common c4l, FP32, 8 GPU, batch 5 на rank, accumulation=1 (global batch каждой задачи 40), 100000 optimizer steps, validation каждые 750 шагов. Данные и головы взяты из текущего пятизадачного fair baseline; удалена только лишняя задача. SED использует одну GRU с hidden_size=208 и неизменный CNN [21,64,128,208,208].
+
+Cross использует все 12 чужих направлений без sampling. Ramp-up одинаковый: 10000 шагов, start_annealing=20000, max_steps=100000, min_value=0; weight_scheduler также задан baseline для одинакового расписания EMA, хотя consistency-loss там выключен. Масштабы CE и SED MSE не выравнивались: это чистый тест добавления cross, а не подбор лучшей балансировки задач.
+
+Отдельный список только новых запусков: scripts/experiments_cross_4tasks.txt. Они также добавлены в scripts/experiments_8gpu.txt перед pruning. Уже работающая очередь не перечитывает список: новые строки потребуют следующего запуска очереди. Не запускайте вторую очередь параллельно с первой.
+
+Сравнивайте выбранные checkpoints на одном горизонте optimizer steps и при одинаковом правиле min_rel. Для итогового вывода нужны повторы по seed. Старые четырёхзадачные gender_age_cmd_asc/cross конфиги не заменены: они остаются историческим сравнением с различающимися весами задач.

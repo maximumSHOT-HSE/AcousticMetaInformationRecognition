@@ -1,0 +1,4 @@
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc.c4l
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_asc.c4l.cross
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_sed.c4l.1_head
+/home/jovyan/shares/SR004.nfs3/mksurkov/classification/AcousticMetaInformationRecognition/data/experiments/final/fair/gender_age_cmd_sed.c4l.1_head.cross
