@@ -1,0 +1,127 @@
+%%% Основные сведения %%%
+\newcommand{\thesisAuthor}             % Диссертация, ФИО автора
+{%
+    \texorpdfstring{% \texorpdfstring takes two arguments and uses the first for (La)TeX and the second for pdf
+        Сурков Максим Константинович% так будет отображаться на титульном листе или в тексте, где будет использоваться переменная
+    }{%
+        Сурков Максим Константинович% эта запись для свойств pdf-файла. В таком виде, если pdf будет обработан программами для сбора библиографических сведений, будет правильно представлена фамилия.
+    }%
+}
+
+\newcommand{\thesisAuthorEng}             % Диссертация, ФИО автора
+{%
+    \texorpdfstring{% \texorpdfstring takes two arguments and uses the first for (La)TeX and the second for pdf
+        Surkov Maxim Konstantinovich% так будет отображаться на титульном листе или в тексте, где будет использоваться переменная
+    }{%
+        Surkov Maxim Konstantinovich% эта запись для свойств pdf-файла. В таком виде, если pdf будет обработан программами для сбора библиографических сведений, будет правильно представлена фамилия.
+    }%
+}
+
+\newcommand{\thesisUdk}                % Диссертация, УДК
+{\todo{xxx.xxx}}
+
+% \newcommand{\thesisTitle}              % Диссертация, название
+% {\texorpdfstring{Методы оптимизации и многозадачного обучения нейронных сетей для ресурсоэффективного распознавания звуковой метаинформации}{Методы оптимизации и многозадачного обучения нейронных сетей для ресурсоэффективного распознавания звуковой метаинформации}}
+
+\newcommand{\thesisTitle}              % Диссертация, название
+{\texorpdfstring{Распознавание метаинформации в задаче автоматического распознавания речи
+}{Распознавание метаинформации в задаче автоматического распознавания речи
+}}
+
+% \newcommand{\thesisTitleEng}              % Диссертация, название
+% {\texorpdfstring{Methods of Optimization and Multi-Task Learning of Neural Networks for Resource-Efficient Recognition of Audio Meta-Information}}
+
+\newcommand{\thesisTitleEng}              % Диссертация, название
+{\texorpdfstring{Recognition of metainformation in the task of automatic speech recognition}}
+ 
+
+\newcommand{\thesisSpecialtyNumber}    % Диссертация, специальность, номер
+{\texorpdfstring{1.2.1}{1.2.1}}
+
+\newcommand{\thesisSpecialtyTitle}     % Диссертация, специальность, название
+{\texorpdfstring{Искусственный интеллект и машинное обучение \\
+(технические науки)}{Искусственный интеллект и машинное обучение
+(технические науки)}}
+
+\newcommand{\thesisSpecialtyTitleEng}     % Диссертация, специальность, название
+{\texorpdfstring{Artificial Intelligence and Machine Learning \\
+(Engineering)}{Artificial Intelligence and Machine Learning (Engineering)}}
+
+\newcommand{\thesisDegree}             % Диссертация, научная степень
+{кандидата технических наук}
+
+\newcommand{\thesisDegreeEng}             % Диссертация, научная степень
+{candidate of engineering}
+
+\newcommand{\thesisCity}               % Диссертация, город защиты
+{Санкт-Петербург}
+
+\newcommand{\thesisCityEng}               % Диссертация, город защиты
+{Saint Petersburg}
+
+\newcommand{\thesisYear}               % Диссертация, год защиты
+{2026}
+
+\newcommand{\thesisOrganization}       % Диссертация, организация
+{Национальный исследовательский университет ИТМО \\ (Университет ИТМО)}
+
+\newcommand{\thesisOrganizationEng}       % Диссертация, организация
+{ITMO University}
+
+\newcommand{\thesisInOrganization}       % Диссертация, организация в предложном падеже: Работа выполнена в ...
+{\todo{: Федеральное государственное автономное образовательное учреждение высшего образования «Национальный исследовательский университет ИТМО».}}
+
+\newcommand{\supervisorFio}            % Научный руководитель, ФИО
+{Романенко Алексей Николаевич}
+
+\newcommand{\supervisorFioEng}            % Научный руководитель, ФИО
+{Romanenko Alexey Nikolayevich}
+
+\newcommand{\supervisorRegalia}        % Научный руководитель, регалии
+{кандидат технических наук}
+
+\newcommand{\supervisorRegaliaEng}        % Научный руководитель, регалии
+{Ph. D}
+
+\newcommand{\opponentOneFio}           % Оппонент 1, ФИО
+{\todo{Фамилия Имя Отчество}}
+\newcommand{\opponentOneRegalia}       % Оппонент 1, регалии
+{\todo{доктор физико-математических наук, профессор}}
+\newcommand{\opponentOneJobPlace}      % Оппонент 1, место работы
+{\todo{Не очень длинное название для места работы}}
+\newcommand{\opponentOneJobPost}       % Оппонент 1, должность
+{\todo{старший научный сотрудник}}
+
+\newcommand{\opponentTwoFio}           % Оппонент 2, ФИО
+{\todo{Фамилия Имя Отчество}}
+\newcommand{\opponentTwoRegalia}       % Оппонент 2, регалии
+{\todo{кандидат физико-математических наук}}
+\newcommand{\opponentTwoJobPlace}      % Оппонент 2, место работы
+{\todo{Основное место работы c длинным длинным длинным длинным названием}}
+\newcommand{\opponentTwoJobPost}       % Оппонент 2, должность
+{\todo{старший научный сотрудник}}
+
+\newcommand{\leadingOrganizationTitle} % Ведущая организация, дополнительные строки
+{\todo{Федеральное государственное автономное образовательное учреждение высшего образования «Национальный исследовательский университет ИТМО»}}
+
+\newcommand{\defenseDate}              % Защита, дата
+{\todo{DD mmmmmmmm YYYY~г.~в~XX часов}}
+\newcommand{\defenseCouncilNumber}     % Защита, номер диссертационного совета
+{\todo{NN}}
+\newcommand{\defenseCouncilTitle}      % Защита, учреждение диссертационного совета
+{\todo{Название учреждения}}
+\newcommand{\defenseCouncilAddress}    % Защита, адрес учреждение диссертационного совета
+{\todo{Адрес}}
+
+\newcommand{\defenseSecretaryFio}      % Секретарь диссертационного совета, ФИО
+{\todo{Фамилия Имя Отчество}}
+\newcommand{\defenseSecretaryRegalia}  % Секретарь диссертационного совета, регалии
+{\todo{д-р~физ.-мат. наук}}            % Для сокращений есть ГОСТы, например: ГОСТ Р 7.0.12-2011 + http://base.garant.ru/179724/#block_30000
+
+\newcommand{\synopsisLibrary}          % Автореферат, название библиотеки
+{\todo{Название библиотеки}}
+\newcommand{\synopsisDate}             % Автореферат, дата рассылки
+{\todo{DD mmmmmmmm YYYY года}}
+
+\newcommand{\keywords}%                 % Ключевые слова для метаданных PDF диссертации и автореферата
+{}

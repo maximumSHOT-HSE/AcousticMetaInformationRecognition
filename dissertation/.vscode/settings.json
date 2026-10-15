@@ -1,0 +1,11 @@
+{
+  "latex-workshop.latex.recipes": [
+    {"name": "Local XeLaTeX + Biber", "tools": ["local-dissertation"]}
+  ],
+  "latex-workshop.latex.tools": [
+    {"name": "local-dissertation", "command": "python3", "args": ["%DIR%/build.py"], "cwd": "%DIR%"}
+  ],
+  "latex-workshop.latex.outDir": "%DIR%/build/dissertation",
+  "latex-workshop.latex.autoBuild.run": "never",
+  "latex-workshop.view.pdf.viewer": "tab"
+}

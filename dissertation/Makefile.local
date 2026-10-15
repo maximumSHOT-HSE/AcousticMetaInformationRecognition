@@ -1,0 +1,10 @@
+.PHONY: all pdf synopsis check watch
+all: pdf
+pdf:
+	python3 build.py
+synopsis:
+	python3 build.py synopsis
+check:
+	python3 build.py --check
+watch:
+	python3 build.py --watch
