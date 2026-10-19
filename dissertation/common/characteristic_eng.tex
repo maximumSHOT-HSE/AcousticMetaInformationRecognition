@@ -1,281 +1,38 @@
-% % {\actualityeng}
-% % The task of audio analytics, which involves extracting metadata of various types from an input audio signal, is crucial for modern intelligent systems. Relevant metadata includes speech content, speaker biometrics (age, gender), as well as contextual data about the acoustic scene, discrete audio events, and noise. Despite the existence of highly accurate solutions for this task, they are based on deep neural networks containing hundreds of millions of trainable parameters. Such models possess excessive computational complexity, making their practical application on devices with stringent resource constraints problematic.
+\actualityeng A compact on-device audio system must accommodate several tasks within a shared resource budget. Cloud processing introduces dependence on connectivity and requires transmitting audio beyond the device. The target system in this thesis jointly performs gender and age classification, speech command recognition, acoustic scene classification, and sound event detection.
 
-% % This class of devices includes mass-market consumer electronics: mobile phones, smartwatches, TVs, speakers, and components of smart home ecosystems. For them, requirements of energy efficiency, low power consumption, and compactness are critical, directly determining the choice of hardware components with limited clock speeds, RAM, and persistent memory capacities. These components are not designed to run (perform inference of) large-scale neural network models. Concurrently, the growing proliferation of smart devices creates a steady market and technological demand for efficient audio data analysis systems capable of operating directly on the device (on-device). The advantages of on-device processing include minimal latency in decision-making, preservation of user data privacy (excluding transmission to the cloud), and increased device autonomy. Functionally, such systems are designed to enable natural human-computer interaction (HCI) by solving fundamental audio understanding tasks: voice activity detection (VAD), speech command recognition (SCR), speaker identification (gender classification, GC, and age classification, AC), as well as acoustic scene classification (ASC) and sound event detection (SED).
+\thoroughnesseng Compact single-task architectures, shared encoders, teacher--student learning, hierarchical MTL, and pruning offer complementary tools. Their combination requires explicit control of model capacity, missing labels, and task interference. Improvements of individual components do not automatically imply an improvement of the full system.
 
-% % Currently, effective specialized models and optimization algorithms exist for solving each of these tasks individually. However, deploying a set of independent models on a single device leads to a linear increase in the total consumption of computational resources and memory, which is impractical under the mentioned constraints. A promising paradigm for solving this problem is Multi-Task Learning (MTL), which involves using shared model parameters to solve multiple tasks simultaneously. Nevertheless, modern powerful universal audio models, due to their high architectural complexity, are also unsuitable for deployment on end devices.
+\aimeng is to create a compact multitask neural network capable of simultaneously recognizing audio metadata of different types under limited computational resources.
 
-% % Thus, the relevance of this research is determined by the need to resolve the fundamental contradiction between the growing demand for automatic recognition of metadata from audio and the stringent hardware limitations of mass-market devices.
-
-% % {\thoroughnesseng}
-% % Modern methods for audio metadata recognition are predominantly based on the deep learning paradigm and demonstrate high accuracy in solving isolated tasks. The standard technological pipeline includes the stage of transforming the original audio signal into a mel-spectrogram followed by processing using convolutional (CNN) or convolutional-recurrent (CRNN) neural networks. A significant trend in recent years is the development of universal architectures, such as the hybrid Conformer model for speech recognition, BEATs, using self-supervised learning for audio event tasks, and large-scale multimodal systems like Qwen-Audio, capable of solving a wide range of tasks (automatic annotation, question answering, emotion analysis, and other audio metadata recognition tasks) within a single framework.
-
-% % However, the most advanced (State-of-the-art, SOTA) solutions are characterized by exceptionally high computational complexity, ranging from tens of millions to billions of parameters, making them inapplicable for deployment on resource-constrained devices. Parallel research is actively conducted on creating compact models, as well as optimizing architectures for individual tasks — acoustic scene classification, sound event detection, and biometrics. This research includes developing specialized and optimized neural network blocks, applying weight quantization and network pruning (pruning) methods. Despite the progress achieved within individual tasks, these approaches remain highly specialized. Thus, an urgent problem is the development of universal neural network compression methods with broad applicability to heterogeneous audio processing tasks.
-
-% % A promising direction for building resource-efficient audio understanding systems is Multi-Task Learning (MTL). This established machine learning paradigm allows a single model to solve several interrelated tasks simultaneously. A typical, so-called "flat," MTL architecture consists of a shared encoder that extracts a universal latent representation from the input data, and a set of lightweight specialized decoders, each processing the obtained encoded representation and converting it into final predictions for its specific task. This organization provides significant gains in computational efficiency through the repeated use of encoder outputs during inference. Formally, the parametric savings from using one encoder for $t$ tasks instead of $t$ independent models is estimated as $(t-1)|E|$, where $|E|$ is the number of encoder parameters, which is substantial since the encoder constitutes the main part of the model parameters. Empirical research confirms that joint training of synergistic tasks through the sharing of common features can improve the accuracy of each compared to isolated training.
-
-% % Nevertheless, the successful adaptation of the MTL paradigm for creating compact models is associated with a number of unresolved methodological problems:
-
-% % \begin{enumerate}
-% %     \item Task interference (competition): In conditions of limited capacity of a compact network, weakly correlated or conflicting tasks can lead to performance degradation.
-% %     \item Lack of a systematic methodology for determining optimal parameter sharing strategies in lightweight multi-task architectures.
-% %     \item Suboptimality of learning algorithms: Existing methods for training multi-task models require adaptation to work under stringent resource constraints.
-% % \end{enumerate}
-
-% % Sparse training, based on the Lottery Ticket Hypothesis, is another powerful model optimization method. Using this method, a subset of trainable parameters in a neural network can be found whose removal does not lead to a decrease in prediction accuracy. This is achieved by iteratively removing (pruning) weights with low magnitude. This approach has proven highly effective for model compression in various fields, including natural language processing (NLP), computer vision (CV), and recommender systems, as well as in a number of individual audio processing tasks. However, its potential for creating ultra-compact multi-task models for audio analytics remains virtually unexplored.
-
-% % {\aimeng} is to create methods for optimization and multi-task learning of neural networks to obtain compact models for recognizing metadata in audio for low-resource devices.
-
-% % To achieve the set goal, the {\taskseng} had to be solved:
-% % \begin{enumerate}
-% %     \item Analyze modern methods for recognizing metadata in audio, as well as neural network optimization algorithms for their application in low-resource devices.
-% %     \item Develop a compression method for the widely used CRNN architecture in audio processing tasks, based on ensembling a family of compact decoders.
-% %     \item Develop a multi-task learning algorithm for compact neural networks.
-% %     \item Develop method for constructing the architecture of a compact multi-task neural network.
-% %     \item Conduct experimental studies of the proposed methods and algorithms, and compare the obtained results with the best published ones.
-% % \end{enumerate}
-
-% % {\methodseng}
-% % The dissertation uses methods of machine learning, deep learning, conducting and analyzing computational experiments, digital signal processing, audio processing, methods of multi-task machine learning, and sparse machine learning methods.
-
-% % \defpositionseng
-% % \begin{enumerate}
-% %     \item A method for optimizing CRNN architecture based on neural networks, characterized in that, in order to reduce the number of trainable network parameters and the number of arithmetic operations required for its application while maintaining the prediction accuracy of the model, ensembling of several (K) recurrent decoders with a reduced hidden state dimension by a factor of K is used.
-% %     \item A neural network training algorithm based on multi-task learning, using the mean-teacher method, characterized in that, in order to increase the prediction accuracy of the model for each task, data from some tasks are reused to train the model to solve other tasks by applying knowledge distillation.
-% %     % \item A method for constructing the architecture of a compact neural network based on hierarchical multi-task learning, characterized in that, in order to reduce the number of active trainable parameters while maintaining prediction accuracy, the model architecture is constructed based on a systematic analysis of pairwise synergy between the tasks being solved.
-% %     \item A method for constructing the architecture of a compact neural network based on multi-task learning, relying on the lottery ticket hypothesis, characterized in that, in order to reduce the number of active trainable parameters, as well as the number of arithmetic operations per second, the number of shared layers and trainable parameters is selected using a combination of unstructured pruning and combinatorial-optimization tuning of shared parameters.
-% % \end{enumerate}
-
-% % \noveltyeng
-% % \begin{enumerate}
-% %     \item For the first time for audio processing tasks, a method of structural decomposition of the most resource-intensive component of CRNN — the recurrent decoder — into an ensemble of parallel lightweight blocks with proportionally reduced state dimension is proposed. This allows achieving a predictable, controlled reduction in the number of parameters and operations (proportional to the ensemble coefficient K) through a fundamentally different, initially economical architecture design, minimizing accuracy loss.
-% %     \item An original adaptation of the semi-supervised Mean-Teacher paradigm for a cross-task distillation scenario is proposed. Unlike the standard use where teacher and student are trained on one task, in this algorithm, a teacher model stabilized on one task becomes a source of regularizing knowledge for training a student model on another task. This creates a soft mechanism for positive transfer and interference reduction without introducing additional parameters.
-% %     % \item For the first time for the audio domain, a principle of hierarchical (tree-like) parameter sharing based on quantitative analysis of a matrix of pairwise synergy between tasks is proposed. Unlike a "flat" architecture with one shared encoder, the proposed method automatically groups synergistic tasks into clusters, for which dedicated shared sub-networks are created. These sub-networks, in turn, can have shared higher-level layers. Thus, the architecture is not set a priori but is derived from data on task interrelationships, allowing for a more flexible and efficient distribution of the model's limited parameters, minimizing conflict between weakly related tasks.
-% %     \item A two-stage method is proposed, for the first time synthesizing the principle of "lottery tickets" with the task of architectural search for MTL. At the first stage (combinatorial tuning), the method searches not just for hyperparameters but for the optimal sharing topology: the depth of fully shared layers and branching points into task-specific paths. This solves the problem of choosing a parameter sharing strategy at the system level. At the second stage (adaptive sparsification), unstructured pruning is applied to the found optimal architecture. The part of weights not critical for all tasks is identified and removed. The method not only searches for which layers to make shared (stage 1) but also how to make these shared layers maximally sparse without compromising overall accuracy (stage 2).
-% % \end{enumerate}
-
-% % \theorinfluenceeng.
-% % The work contributes to the fundamental aspects of MTL by systematically investigating and offering solutions to key problems under conditions of limited model capacity: task interference and the search for optimal parameter sharing strategies. The proposed algorithms (cross-task distillation, hierarchical sharing based on synergy) expand the methodological apparatus of the field. The work contributes to the formation of a theoretical basis for designing neural network architectures specifically optimized for the specifics of audio signals and multi-task scenarios. The proposed method of decoder ensembling and combinatorial-optimization search for topology is a contribution to the theory of neural architecture search (NAS) for the audio domain.
-
-% % \pracinfluenceeng.
-% % The practical significance lies in creating ready-made methodological and algorithmic solutions for implementing advanced audio understanding systems (command recognition, user identification, acoustic context analysis) in mass-market devices with limited resources — smartphones, smart speakers, wearable gadgets, and smart home components. The developed methods enable the implementation of complex scenarios of natural human-computer interaction directly on the device, ensuring low latency, preservation of data privacy, and high energy efficiency, which is a critical requirement for commercially successful products in the field of edge artificial intelligence.
-
-% % \reliabilityeng.
-% % The reliability of the obtained results is confirmed by the correct use of methods, justification of problem statements, and experimental studies covering the developed technologies and algorithms. The obtained results are recognized by the scientific community: published in articles and presented at conferences.
-
-% % \objecteng.
-% % The process of recognizing metadata from audio using deep neural networks under conditions of limited computational resources.
-
-% % \subjecteng.
-% % Methods and algorithms for constructing, training, and optimizing compact multi-task neural networks for audio metadata recognition.
-
-% % \complianceeng.
-% % According to the specialty passport 1.2.1 — "Artificial Intelligence and Machine Learning," the dissertation belongs to the research area "4. Development of methods, algorithms, and creation of artificial intelligence and machine learning systems for processing and analyzing natural language texts, for images, speech, biomedicine, and other special types of data."
-
-% % \probationeng.
-% % The main results of the work were reported at the following conferences:
-
-% % \begin{itemize}
-% %     \item The 2026 IEEE International Conference on Acoustics, Speech, and Signal Processing (ICASSP) (04.05.2026 - 08.05.2026, Barcelona, Spain)
-% %     \item The 38th FRUCT Conference (05.11.2025 - 07.11.2025, Helsinki, Finland, online)
-% %     \item The 37th FRUCT Conference (14.05.2025 - 16.05.2025, Helsinki, Finland, online)
-% %     \item XIV Congress of Young Scientists (07.04.2025 - 11.04.2025)
-% %     \item 54th Scientific and Educational-Methodological Conference of ITMO University (27.01.2025 - 31.01.2025)
-% %     \item 53rd Scientific and Educational-Methodological Conference of ITMO University (29.01.2024 - 02.02.2024)
-% % \end{itemize}
-
-% % \contributioneng.
-% % All work on the dissertation topic was carried out personally by the author of this dissertation without assistance from co-authors.
-
-% % \publicationseng.
-% % The main results on the dissertation topic are presented in 3 publications. Of these, 3 are published in journals indexed in the Scopus citation database.
-
-
-
-
-
-
-
-
-
-
-
-
-
-% {\actualityeng}
-% The task of automatic speech recognition (ASR) is one of the fundamental problems in audio signal processing and artificial intelligence, aiming to convert speech signals into text. Modern high-precision ASR systems achieve impressive results through the use of very large models: for instance, OpenAI's Whisper model contains about 1.5 billion parameters, Google USM family models have over 2 billion parameters and are trained on hundreds of thousands of hours of audio data covering more than 300 languages. Large multimodal systems such as Qwen-Audio also include powerful ASR components. These models require enormous computational resources: training uses clusters of hundreds and thousands of GPUs, and inference requires high-performance servers. However, there is a growing demand for deploying speech recognition systems directly on resource-constrained devices — smartphones, smart speakers, wearable gadgets, and smart home components. An important subtask is speech command recognition (SCR), which involves reliably and quickly recognizing a small fixed set of commands ("turn on the light", "turn off the music", "increase the volume"). Unlike full-scale ASR, SCR operates with a limited vocabulary, which makes the task fundamentally simpler and gives rise to the hypothesis that it can be solved directly on the device without resorting to cloud services. In the classic cloud-based voice control pipeline, the device sends the audio stream to a remote server for speech recognition; however, this approach has serious limitations: dependence on a constant Internet connection, privacy concerns, high energy consumption requirements, and data transmission delays. Furthermore, devices operate in diverse acoustic environments (quiet rooms, noisy offices, busy streets, background music), and users may have different acoustic characteristics (different age, gender, accent, voice timbre), which significantly complicates the task of universal recognition.
-
-% To overcome these limitations and improve recognition quality both on-device and in cloud systems, a promising approach is to enrich the acoustic signal with additional information about the environment and the user. Such information includes speaker biometric characteristics (gender, age), acoustic scene class (where the conversation takes place), and background events (e.g., construction noise or the sound of breaking glass). This additional information, which we refer to in this work as metadata, allows recognition models to adapt to specific conditions and improve their accuracy. Metadata recognition tasks from audio are crucial for modern intelligent systems: acoustic scene classification (ASC) aims to determine the general environmental context; sound event detection (SED) involves identifying and temporally localizing specific discrete sounds; voice activity detection (VAD) serves as an important preprocessing step for energy saving; audio biometrics (GC, AC) deals with identifying speaker characteristics. It is important to note that many of these tasks, unlike full-scale ASR, can also be solved using a limited set of classes or features, making them potentially suitable for on-device implementation. Moreover, on-device metadata recognition opens new usage scenarios: for example, smart speakers can analyze sounds in the home and recognize anomalous events — such as breaking glass, alarms, a baby crying, or other potentially dangerous incidents — which requires continuous analysis of the acoustic environment directly on the device. Despite the existence of high-precision solutions for these tasks, they are based on deep neural networks containing hundreds of millions of trainable parameters. Such models have excessive computational complexity, making their practical application on devices with stringent resource constraints problematic.
-
-% This class of devices includes mass-market consumer electronics: mobile phones, smart speakers (such as Sber Salut, Amazon Echo, Yandex Station), smartwatches, televisions, headphones, and components of smart home ecosystems. For them, requirements of energy efficiency, low power consumption, and compactness are critical, directly determining the choice of hardware components with limited clock speeds, RAM, and persistent memory capacities. These components are not designed to run large-scale neural network models. Concurrently, the growing proliferation of smart devices creates a steady market and technological demand for efficient audio data analysis systems capable of operating directly on the device (on-device). The advantages of on-device processing include minimal latency in decision-making, preservation of user data privacy, and increased device autonomy.
-
-% Currently, effective specialized models and optimization algorithms exist for solving each of these tasks individually. However, deploying a set of independent models on a single device leads to a linear increase in the total consumption of computational resources and memory, which is impractical under the mentioned constraints. A promising paradigm for solving this problem is Multi-Task Learning (MTL), which involves using shared model parameters to solve multiple tasks simultaneously. Nevertheless, modern powerful universal audio models~\cite{moritz20_interspeech,chu2023qwen} due to their high architectural complexity, are also unsuitable for deployment on end devices.
-
-% Thus, the relevance of this research is determined by the need to resolve the fundamental contradiction between the growing demand for automatic recognition of metadata from audio and the stringent hardware limitations of mass-market devices.
-
-% {\thoroughnesseng}
-% Modern methods for audio metadata recognition are predominantly based on the deep learning paradigm and demonstrate high accuracy in solving isolated tasks. The standard technological pipeline includes the stage of transforming the original audio signal into a mel-spectrogram followed by processing using convolutional (CNN) or convolutional-recurrent (CRNN) neural networks. Among the most common ASR architectures are Connectionist Temporal Classification (CTC), attention-based models (Listen, Attend and Spell), transformer architectures (Conformer), and RNN-Transducer, which is particularly attractive for resource-constrained devices due to its ability to perform streaming recognition in real time. A significant trend in recent years is the development of universal architectures, such as the hybrid Conformer model~\cite{gulati20_interspeech} for speech recognition, BEATs~\cite{10.5555/3618408.3618611}, using self-supervised learning for audio event tasks, and large-scale multimodal systems like Qwen-Audio~\cite{chu2023qwen}, capable of solving a wide range of tasks within a single framework.
-
-% However, the most advanced (State-of-the-art, SOTA) solutions are characterized by exceptionally high computational complexity, ranging from tens of millions to billions of parameters, making them inapplicable for deployment on resource-constrained devices. Parallel research is actively conducted on creating compact models~\cite{schmid2023cp}, as well as optimizing architectures for individual tasks — acoustic scene classification~\cite{schmid2022knowledge,morato2021low}, sound event detection~\cite{cerutti2020compact,shanmukha2024sound}, and biometrics~\cite{vlaj2022acoustic,tursunov2021age}. For compact solutions in the ASC task, the CP-Mobile model with 61K parameters achieves 57\% accuracy on the Audioset dataset; in SED, CRNN-based architectures with 50K to 200K parameters are common; for SCR, models with ~20-40K parameters achieve about 95\% accuracy; in biometric tasks, compact CNNs with ~30-80K parameters show ~96\% accuracy for gender and ~67\% for age classification. This research includes developing specialized and optimized neural network blocks, applying weight quantization and network pruning methods. The basic architectural patterns for creating compact models are convolutional neural networks (CNNs), which effectively extract spatio-temporal features from spectrograms, and convolutional-recurrent networks (CRNNs), combining CNNs with recurrent layers (most often Gated Recurrent Unit, GRU) for modeling temporal dependencies. Despite the progress achieved within individual tasks, these approaches remain highly specialized. Thus, an urgent problem is the development of universal neural network compression methods with broad applicability to heterogeneous audio processing tasks.
-
-% A promising direction for building resource-efficient audio understanding systems is Multi-Task Learning (MTL)~\cite{liu2019end,ma2018modeling,misra2016cross,ruder2019latent,krause2022binaural,khandelwal23_interspeech}. This established machine learning paradigm allows a single model to solve several interrelated tasks simultaneously. A typical, so-called "flat," MTL architecture consists of a shared encoder that extracts a universal latent representation from the input data, and a set of lightweight specialized decoders, each processing the obtained encoded representation and converting it into final predictions for its specific task. This organization provides significant gains in computational efficiency through the repeated use of encoder outputs during inference. Formally, the parametric savings from using one encoder for $t$ tasks instead of $t$ independent models is estimated as $(t-1)|E|$, where $|E|$ is the number of encoder parameters, which is substantial since the encoder constitutes the main part of the model parameters. Empirical research~\cite{liang2021scene,zamir2018taskonomy,pmlr-v119-standley20a} confirms that joint training of synergistic tasks through the sharing of common features can improve the accuracy of each compared to isolated training.
-
-% Nevertheless, the successful adaptation of the MTL paradigm for creating compact models is associated with a number of unresolved methodological problems:
-
-% \begin{enumerate}
-%     \item Task interference (competition): In conditions of limited capacity of a compact network, weakly correlated or conflicting tasks can lead to performance degradation.
-%     \item Lack of a systematic methodology for determining optimal parameter sharing strategies in lightweight multi-task architectures. In particular, there is a non-trivial dependence of MTL effectiveness on the depth of shared layers: for synergistic tasks, a larger number of shared layers leads to better results, while for conflicting tasks it leads to degradation.
-%     \item Suboptimality of learning algorithms: Existing methods for training multi-task models require adaptation to work under stringent resource constraints.
-% \end{enumerate}
-
-% Sparse training, based on the Lottery Ticket Hypothesis~\cite{chen2020long,franklelottery,malach2020proving}, is another powerful model optimization method. Using this method, a subset of trainable parameters in a neural network can be found whose removal does not lead to a decrease in prediction accuracy. This is achieved by iteratively removing (pruning) weights with low magnitude. This approach has proven highly effective for model compression in various fields, including natural language processing (NLP), computer vision (CV), and recommender systems, as well as in a number of individual audio processing tasks. However, its potential for creating ultra-compact multi-task models (i.e., for joint application with MTL) in audio analytics remains virtually unexplored.
-
-% % ----------------
-
-% {\aimeng} is to create methods for optimization and multi-task learning of neural networks to obtain compact models for recognizing metadata in audio for low-resource devices.
-
-% To achieve the set goal, the {\taskseng} had to be solved:
-% \begin{enumerate}
-%     \item Analyze modern methods for recognizing metadata in audio, as well as neural network optimization algorithms for their application in low-resource devices.
-%     \item Develop a compression method for the widely used GRU architecture in audio processing tasks, based on ensembling a family of compact decoders.
-%     \item Develop a multi-task learning algorithm for compact neural networks.
-%     \item Develop a method for constructing the architecture of a compact multi-task neural network.
-%     \item Conduct experimental studies of the proposed methods and algorithms, and compare the obtained results with the best published ones.
-% \end{enumerate}
-
-% {\methodseng}
-% The dissertation uses methods of machine learning, deep learning, conducting and analyzing computational experiments, digital signal processing, audio processing, methods of multi-task machine learning, and sparse machine learning methods.
-
-% \defpositionseng
-% \begin{enumerate}
-%     \item A method for optimizing GRU architecture based on neural networks, characterized in that, in order to reduce the number of trainable network parameters and the number of arithmetic operations required for its application while maintaining the prediction accuracy of the model, ensembling of several ($K$) recurrent decoders with a reduced hidden state dimension by a factor of $K$ is used.
-%     \item A neural network training algorithm based on multi-task learning, using the mean-teacher method, characterized in that, in order to increase the prediction accuracy of the model for each task, data from some tasks are reused to train the model to solve other tasks by applying knowledge distillation.
-%     \item A method for constructing the architecture of a compact neural network based on multi-task learning, relying on the lottery ticket hypothesis, characterized in that, in order to reduce the number of active trainable parameters, as well as the number of arithmetic operations per second, the number of shared layers and trainable parameters is selected using a combination of unstructured pruning and combinatorial-optimization tuning of shared parameters.
-% \end{enumerate}
-
-% \noveltyeng
-% \begin{enumerate}
-%     \item For the first time for audio processing tasks, a method of structural decomposition of the most resource-intensive component of CRNN — the recurrent decoder — into an ensemble of parallel lightweight blocks with proportionally reduced state dimension is proposed. This allows achieving a predictable, controlled reduction in the number of parameters and operations (proportional to the ensemble coefficient $K$) through a fundamentally different, initially economical architecture design, minimizing accuracy loss.
-%     \item An original adaptation of the semi-supervised Mean-Teacher paradigm for a cross-task distillation scenario is proposed. Unlike the standard use where teacher and student are trained on one task, in this algorithm, a teacher model stabilized on one task becomes a source of regularizing knowledge for training a student model on another task. This creates a soft mechanism for positive transfer and interference reduction without introducing additional parameters.
-%     \item A two-stage method is proposed, for the first time synthesizing the principle of "lottery tickets" with the task of architectural search for MTL. At the first stage (combinatorial tuning), the method searches not just for hyperparameters but for the optimal sharing topology: the depth of fully shared layers and branching points into task-specific paths. This solves the problem of choosing a parameter sharing strategy at the system level. At the second stage (adaptive sparsification), unstructured pruning is applied to the found optimal architecture. The part of weights not critical for all tasks is identified and removed. The method not only searches for which layers to make shared (stage 1) but also how to make these shared layers maximally sparse without compromising overall accuracy (stage 2).
-% \end{enumerate}
-
-% \theorinfluenceeng.
-% The work contributes to the fundamental aspects of MTL by systematically investigating and offering solutions to key problems under conditions of limited model capacity: task interference and the search for optimal parameter sharing strategies. The proposed algorithms (cross-task distillation, hierarchical sharing based on synergy) expand the methodological apparatus of the field. The work contributes to the formation of a theoretical basis for designing neural network architectures specifically optimized for the specifics of audio signals and multi-task scenarios. The proposed method of decoder ensembling and combinatorial-optimization search for topology is a contribution to the theory of neural architecture search (NAS) for the audio domain.
-
-% \pracinfluenceeng.
-% The practical significance lies in creating ready-made methodological and algorithmic solutions for implementing advanced audio understanding systems (command recognition, user identification, acoustic context analysis) in mass-market devices with limited resources — smartphones, smart speakers, wearable gadgets, and smart home components. The developed methods enable the implementation of complex scenarios of natural human-computer interaction directly on the device, ensuring low latency, preservation of data privacy, and high energy efficiency, which is a critical requirement for commercially successful products in the field of edge artificial intelligence.
-
-% \reliabilityeng.
-% The reliability of the obtained results is confirmed by the correct use of methods, justification of problem statements, and experimental studies covering the developed technologies and algorithms. The obtained results are recognized by the scientific community: published in articles and presented at conferences.
-
-% \objecteng.
-% The process of recognizing metadata from audio using deep neural networks under conditions of limited computational resources.
-
-% \subjecteng.
-% Methods and algorithms for constructing, training, and optimizing compact multi-task neural networks for audio metadata recognition.
-
-% \complianceeng.
-% According to the specialty passport 1.2.1 — "Artificial Intelligence and Machine Learning," the dissertation belongs to the research area "4. Development of methods, algorithms, and creation of artificial intelligence and machine learning systems for processing and analyzing natural language texts, for images, speech, biomedicine, and other special types of data."
-
-% \probationeng.
-% The main results of the work were reported at the following conferences:
-
-% \begin{itemize}
-%     \item The 2026 IEEE International Conference on Acoustics, Speech, and Signal Processing (ICASSP) (04.05.2026 - 08.05.2026, Barcelona, Spain)
-%     \item The 38th FRUCT Conference (05.11.2025 - 07.11.2025, Helsinki, Finland, online)
-%     \item The 37th FRUCT Conference (14.05.2025 - 16.05.2025, Helsinki, Finland, online)
-%     \item XIV Congress of Young Scientists (07.04.2025 - 11.04.2025)
-%     \item 54th Scientific and Educational-Methodological Conference of ITMO University (27.01.2025 - 31.01.2025)
-%     \item 53rd Scientific and Educational-Methodological Conference of ITMO University (29.01.2024 - 02.02.2024)
-% \end{itemize}
-
-% \contributioneng.
-% All work on the dissertation topic was carried out personally by the author of this dissertation without assistance from co-authors.
-
-% \publicationseng.
-% The main results on the dissertation topic are presented in 3 publications~\cite{surkov2025memory,сурков2024совместное,surkov2026one}. Of these, 3 are published in journals indexed in the Scopus citation database.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-{\actualityeng} The task of automatic speech recognition (ASR) is one of the fundamental problems in audio signal processing and artificial intelligence, aiming to convert speech signals into text. Modern high-precision ASR systems achieve impressive results through the use of very large models: for instance, OpenAI's Whisper model contains about 1.5 billion parameters, Google USM family models have over 2 billion parameters and are trained on hundreds of thousands of hours of audio data covering more than 300 languages. Large multimodal systems such as Qwen-Audio also include powerful ASR components. These models require enormous computational resources: training uses clusters of hundreds and thousands of GPUs, and inference requires high-performance servers. However, there is a growing demand for deploying speech recognition systems directly on resource-constrained devices — smartphones, smart speakers, wearable gadgets, and smart home components. An important subtask is speech command recognition (SCR), which involves reliably and quickly recognizing a small fixed set of commands ("turn on the light", "turn off the music", "increase the volume"). Unlike full-scale ASR, SCR operates with a limited vocabulary, which makes the task fundamentally simpler and gives rise to the hypothesis that it can be solved directly on the device without resorting to cloud services. In the classic cloud-based voice control pipeline, the device sends the audio stream to a remote server for speech recognition; however, this approach has serious limitations: dependence on a constant Internet connection, privacy concerns, high energy consumption requirements, and data transmission delays. Furthermore, devices operate in diverse acoustic environments (quiet rooms, noisy offices, busy streets, background music), and users may have different acoustic characteristics (different age, gender, accent, voice timbre), which significantly complicates the task of universal recognition.
-
-In this work, the task of automatic speech recognition is considered as an applied context for which metadata recognition serves as an auxiliary mechanism for adaptation and efficiency improvement. The direct development of a full-fledged ASR system is not the subject of this research and lies beyond its scope. The main focus is on methods and algorithms that allow extracting additional information about the speaker, acoustic scene, and background events from the audio signal with minimal computational cost, which can ultimately be used for adaptation and improvement of ASR system performance under resource-constrained conditions.
-
-To overcome these limitations and improve recognition quality both on-device and in cloud systems, a promising approach is to enrich the acoustic signal with additional information about the environment and the user. Such information includes speaker biometric characteristics (gender, age), acoustic scene class (where the conversation takes place), and background events (e.g., construction noise or the sound of breaking glass). This additional information, which we refer to in this work as metadata, allows recognition models to adapt to specific conditions and improve their accuracy. Metadata recognition tasks from audio are crucial for modern intelligent systems: acoustic scene classification (ASC) aims to determine the general environmental context; sound event detection (SED) involves identifying and temporally localizing specific discrete sounds; voice activity detection (VAD) serves as an important preprocessing step for energy saving; audio biometrics (GC, AC) deals with identifying speaker characteristics. It is important to note that many of these tasks, unlike full-scale ASR, can also be solved using a limited set of classes or features, making them potentially suitable for on-device implementation. Moreover, on-device metadata recognition opens new usage scenarios: for example, smart speakers can analyze sounds in the home and recognize anomalous events — such as breaking glass, alarms, a baby crying, or other potentially dangerous incidents — which requires continuous analysis of the acoustic environment directly on the device. Despite the existence of high-precision solutions for these tasks, they are based on deep neural networks containing hundreds of millions of trainable parameters. Such models have excessive computational complexity, making their practical application on devices with stringent resource constraints problematic.
-
-This class of devices includes mass-market consumer electronics: mobile phones, smart speakers (such as Sber Salut, Amazon Echo, Yandex Station), smartwatches, televisions, headphones, and components of smart home ecosystems. For them, requirements of energy efficiency, low power consumption, and compactness are critical, directly determining the choice of hardware components with limited clock speeds, RAM, and persistent memory capacities. These components are not designed to run large-scale neural network models. Concurrently, the growing proliferation of smart devices creates a steady market and technological demand for efficient audio data analysis systems capable of operating directly on the device (on-device). The advantages of on-device processing include minimal latency in decision-making, preservation of user data privacy, and increased device autonomy.
-
-Currently, effective specialized models and optimization algorithms exist for solving each of these tasks individually. However, deploying a set of independent models on a single device leads to a linear increase in the total consumption of computational resources and memory, which is impractical under the mentioned constraints. A promising paradigm for solving this problem is Multi-Task Learning (MTL), which involves using shared model parameters to solve multiple tasks simultaneously. Nevertheless, modern powerful universal audio models~\cite{moritz20_interspeech,chu2023qwen} due to their high architectural complexity, are also unsuitable for deployment on end devices.
-
-Thus, the relevance of this research is determined by the need to resolve the fundamental contradiction between the growing demand for automatic recognition of metadata from audio and the stringent hardware limitations of mass-market devices.
-
-{\thoroughnesseng} Modern methods for audio metadata recognition are predominantly based on the deep learning paradigm and demonstrate high accuracy in solving isolated tasks. The standard technological pipeline includes the stage of transforming the original audio signal into a mel-spectrogram followed by processing using convolutional (CNN) or convolutional-recurrent (CRNN) neural networks. Among the most common ASR architectures are Connectionist Temporal Classification (CTC), attention-based models (Listen, Attend and Spell), transformer architectures (Conformer), and RNN-Transducer, which is particularly attractive for resource-constrained devices due to its ability to perform streaming recognition in real time. A significant trend in recent years is the development of universal architectures, such as the hybrid Conformer model~\cite{gulati20_interspeech} for speech recognition, BEATs~\cite{10.5555/3618408.3618611}, using self-supervised learning for audio event tasks, and large-scale multimodal systems like Qwen-Audio~\cite{chu2023qwen}, capable of solving a wide range of tasks within a single framework.
-
-However, the most advanced (State-of-the-art, SOTA) solutions are characterized by exceptionally high computational complexity, ranging from tens of millions to billions of parameters, making them inapplicable for deployment on resource-constrained devices. Parallel research is actively conducted on creating compact models~\cite{schmid2023cp}, as well as optimizing architectures for individual tasks — acoustic scene classification~\cite{schmid2022knowledge,morato2021low}, sound event detection~\cite{cerutti2020compact,shanmukha2024sound}, and biometrics~\cite{vlaj2022acoustic,tursunov2021age}. For compact solutions in the ASC task, the CP-Mobile model with 61K parameters achieves 57\% accuracy on the Audioset dataset; in SED, CRNN-based architectures with 50K to 200K parameters are common; for SCR, models with ~20-40K parameters achieve about 95\% accuracy; in biometric tasks, compact CNNs with ~30-80K parameters show ~96\% accuracy for gender and ~67\% for age classification. This research includes developing specialized and optimized neural network blocks, applying weight quantization and network pruning methods. The basic architectural patterns for creating compact models are convolutional neural networks (CNNs), which effectively extract spatio-temporal features from spectrograms, and convolutional-recurrent networks (CRNNs), combining CNNs with recurrent layers (most often Gated Recurrent Unit, GRU) for modeling temporal dependencies. Despite the progress achieved within individual tasks, these approaches remain highly specialized. Thus, an urgent problem is the development of universal neural network compression methods with broad applicability to heterogeneous audio processing tasks.
-
-A promising direction for building resource-efficient audio understanding systems is Multi-Task Learning (MTL)~\cite{liu2019end,ma2018modeling,misra2016cross,ruder2019latent,krause2022binaural,khandelwal23_interspeech}. This established machine learning paradigm allows a single model to solve several interrelated tasks simultaneously. A typical, so-called "flat," MTL architecture consists of a shared encoder that extracts a universal latent representation from the input data, and a set of lightweight specialized decoders, each processing the obtained encoded representation and converting it into final predictions for its specific task. This organization provides significant gains in computational efficiency through the repeated use of encoder outputs during inference. Formally, the parametric savings from using one encoder for $t$ tasks instead of $t$ independent models is estimated as $(t-1)|E|$, where $|E|$ is the number of encoder parameters, which is substantial since the encoder constitutes the main part of the model parameters. Empirical research~\cite{liang2021scene,zamir2018taskonomy,pmlr-v119-standley20a} confirms that joint training of synergistic tasks through the sharing of common features can improve the accuracy of each compared to isolated training.
-
-Nevertheless, the successful adaptation of the MTL paradigm for creating compact models is associated with a number of unresolved methodological problems:
-
+The research addresses the \taskseng:
 \begin{enumerate}
-    \item Task interference (competition): In conditions of limited capacity of a compact network, weakly correlated or conflicting tasks can lead to performance degradation.
-    \item Lack of a systematic methodology for determining optimal parameter sharing strategies in lightweight multi-task architectures. In particular, there is a non-trivial dependence of MTL effectiveness on the depth of shared layers: for synergistic tasks, a larger number of shared layers leads to better results, while for conflicting tasks it leads to degradation.
-    \item Suboptimality of learning algorithms: Existing methods for training multi-task models require adaptation to work under stringent resource constraints.
+\item Analyse audio metadata recognition and compact neural network methods.
+\item Develop an architecture optimisation method for a single task, using SED as the example.
+\item Develop a multitask training algorithm for joint SED and ASC.
+\item Develop a method for constructing a compact multitask architecture with shared and specialised parameters.
+\item Experimentally evaluate the proposed approaches and compare them with published alternatives.
 \end{enumerate}
 
-Sparse training, based on the Lottery Ticket Hypothesis~\cite{chen2020long,franklelottery,malach2020proving}, is another powerful model optimization method. Using this method, a subset of trainable parameters in a neural network can be found whose removal does not lead to a decrease in prediction accuracy. This is achieved by iteratively removing (pruning) weights with low magnitude. This approach has proven highly effective for model compression in various fields, including natural language processing (NLP), computer vision (CV), and recommender systems, as well as in a number of individual audio processing tasks. However, its potential for creating ultra-compact multi-task models (i.e., for joint application with MTL) in audio analytics remains virtually unexplored.
-
-% ----------------
-
-{\aimeng} is to create methods for optimization and multi-task learning of neural networks to obtain compact models for recognizing metadata in audio for low-resource devices.
-
-To achieve the set goal, the {\taskseng} had to be solved:
-\begin{enumerate}
-    \item Analyze modern methods for recognizing metadata in audio, as well as neural network optimization algorithms for their application in low-resource devices.
-    \item Develop a compression method for the widely used GRU architecture in audio processing tasks, based on ensembling a family of compact decoders.
-    \item Develop a multi-task learning algorithm for compact neural networks.
-    \item Develop a method for constructing the architecture of a compact multi-task neural network.
-    \item Conduct experimental studies of the proposed methods and algorithms, and compare the obtained results with the best published ones.
-\end{enumerate}
-
-{\methodseng} The dissertation uses methods of machine learning, deep learning, conducting and analyzing computational experiments, digital signal processing, audio processing, methods of multi-task machine learning, and sparse machine learning methods.
+\methodseng The study uses convolutional and recurrent neural networks, exponential moving average teachers, cross-task consistency losses, architectural search over shared depth, and magnitude pruning with fine-tuning. Evaluation includes per-task quality, Accuracy Reduction, parameter counts, MACs, and controlled experimental conditions.
 
 \defpositionseng
 \begin{enumerate}
-    \item A method for optimizing GRU architecture based on neural networks, characterized in that, in order to reduce the number of trainable network parameters and the number of arithmetic operations required for its application while maintaining the prediction accuracy of the model, ensembling of several ($K$) recurrent decoders with a reduced hidden state dimension by a factor of $K$ is used.
-    \item A neural network training algorithm based on multi-task learning, using the mean-teacher method, characterized in that, in order to increase the prediction accuracy of the model for each task, data from some tasks are reused to train the model to solve other tasks by applying knowledge distillation.
-    \item A method for constructing the architecture of a compact neural network based on multi-task learning, relying on the lottery ticket hypothesis, characterized in that, in order to reduce the number of active trainable parameters, as well as the number of arithmetic operations per second, the number of shared layers and trainable parameters is selected using a combination of unstructured pruning and combinatorial-optimization tuning of shared parameters.
+\item A multi-head recurrent decoder that decomposes a large GRU into parallel smaller GRUs, enabling the study of reduced recurrent cost at controlled model quality.
+\item Cross Mean Teacher, which transfers teacher predictions to student outputs for tasks without labels in the current dataset.
+\item A two-stage method combining a restricted search over shared encoder depth with sparse subnetwork selection and fine-tuning.
 \end{enumerate}
 
-\noveltyeng
-\begin{enumerate}
-    \item For the first time for audio processing tasks, a method of structural decomposition of the most resource-intensive component of CRNN — the recurrent decoder — into an ensemble of parallel lightweight blocks with proportionally reduced state dimension is proposed. This allows achieving a predictable, controlled reduction in the number of parameters and operations (proportional to the ensemble coefficient $K$) through a fundamentally different, initially economical architecture design, minimizing accuracy loss.
-    \item An original adaptation of the semi-supervised Mean-Teacher paradigm for a cross-task distillation scenario is proposed. Unlike the standard use where teacher and student are trained on one task, in this algorithm, a teacher model stabilized on one task becomes a source of regularizing knowledge for training a student model on another task. This creates a soft mechanism for positive transfer and interference reduction without introducing additional parameters.
-    \item A two-stage method is proposed, for the first time synthesizing the principle of "lottery tickets" with the task of architectural search for MTL. At the first stage (combinatorial tuning), the method searches not just for hyperparameters but for the optimal sharing topology: the depth of fully shared layers and branching points into task-specific paths. This solves the problem of choosing a parameter sharing strategy at the system level. At the second stage (adaptive sparsification), unstructured pruning is applied to the found optimal architecture. The part of weights not critical for all tasks is identified and removed. The method not only searches for which layers to make shared (stage 1) but also how to make these shared layers maximally sparse without compromising overall accuracy (stage 2).
-\end{enumerate}
+\noveltyeng The work investigates architectural decomposition, reuse of task-specific datasets, and constrained parameter sharing as connected components of one compact audio system. Their individual effects and interactions are separated by controlled comparisons of the individual approaches and their combinations.
 
-\theorinfluenceeng. The work contributes to the fundamental aspects of MTL by systematically investigating and offering solutions to key problems under conditions of limited model capacity: task interference and the search for optimal parameter sharing strategies. The proposed algorithms (cross-task distillation, hierarchical sharing based on synergy) expand the methodological apparatus of the field. The work contributes to the formation of a theoretical basis for designing neural network architectures specifically optimized for the specifics of audio signals and multi-task scenarios. The proposed method of decoder ensembling and combinatorial-optimization search for topology is a contribution to the theory of neural architecture search (NAS) for the audio domain.
+\theorinfluenceeng The work develops a common framework for analysing decoder capacity, cross-task transfer, and parameter sharing under limited model capacity. Pruning refines a selected architecture without being assumed to recover arbitrary branching structures.
 
-\pracinfluenceeng. The practical significance lies in creating ready-made methodological and algorithmic solutions for implementing advanced audio understanding systems (command recognition, user identification, acoustic context analysis) in mass-market devices with limited resources — smartphones, smart speakers, wearable gadgets, and smart home components. The developed methods enable the implementation of complex scenarios of natural human-computer interaction directly on the device, ensuring low latency, preservation of data privacy, and high energy efficiency, which is a critical requirement for commercially successful products in the field of edge artificial intelligence.
+\pracinfluenceeng The methods target local audio analysis with reduced model resources. Practical latency, memory use, and energy consumption on specific devices require deployment measurements in addition to parameter and MACs estimates.
 
-\reliabilityeng. The reliability of the obtained results is confirmed by the correct use of methods, justification of problem statements, and experimental studies covering the developed technologies and algorithms. The obtained results are recognized by the scientific community: published in articles and presented at conferences.
+\reliabilityeng Evaluation requires fixed data partitions, comparable experimental conditions, selection by validation metrics, and independent test assessment. Quantitative conclusions about the new combinations remain pending completion of these experiments.
 
-\objecteng. The process of recognizing metadata from audio using deep neural networks under conditions of limited computational resources.
+\objecteng is the recognition of audio metadata under computational resource constraints.
 
-\subjecteng. Methods and algorithms for constructing, training, and optimizing compact multi-task neural networks for audio metadata recognition.
+\subjecteng comprises methods for constructing, training, and compressing compact multitask neural networks for audio analysis.
 
 \complianceeng. According to the specialty passport 1.2.1 — "Artificial Intelligence and Machine Learning," the dissertation belongs to the research area "4. Development of methods, algorithms, and creation of artificial intelligence and machine learning systems for processing and analyzing natural language texts, for images, speech, biomedicine, and other special types of data."
 

@@ -1,0 +1,24 @@
+\section{Совместное применение многоголового GRU и Cross Mean Teacher}
+\label{sec:integration12}
+
+После раздельного исследования архитектуры декодера и переиспользования данных рассматривается их совместное применение. Многоголовый GRU уменьшает рекуррентную часть SED, а Cross Mean Teacher использует предсказания усреднённого учителя на данных, не размеченных для соответствующей задачи. Эти изменения действуют на разные стороны системы, однако их совместный эффект требует проверки.
+
+Сравнение проводится на SED и ASC. Обычная многозадачная модель сопоставляется с многоголовым декодером, с Cross Mean Teacher при исходном декодере и с их совместным применением. При неизменном кодировщике оценивается влияние декомпозиции GRU. Отдельно рассматриваются модели сопоставимого размера, чтобы отличить эффект декодера от перераспределения параметров в пользу кодировщика.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Совместное применение многоголового GRU и Cross Mean Teacher}
+\label{tab:integration12_pending}
+\begin{tabularx}{\linewidth}{@{}Xccc@{}}
+\toprule
+Подход & Параметры & MACs & AR, \% \\
+\midrule
+Обычная MTL & \pendingresult & \pendingresult & \pendingresult \\
+Multi-head GRU & \pendingresult & \pendingresult & \pendingresult \\
+Cross Mean Teacher & \pendingresult & \pendingresult & \pendingresult \\
+Multi-head GRU и Cross Mean Teacher & \pendingresult & \pendingresult & \pendingresult \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\experimentplaceholder{GRU-CMT}{Сопоставить качество SED и ASC, Accuracy Reduction, число параметров и MACs. Установить, сохраняется ли выигрыш Cross Mean Teacher после замены декодера и позволяет ли их сочетание уменьшить модель без потери качества либо повысить качество при сопоставимом размере.}

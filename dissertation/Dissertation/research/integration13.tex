@@ -1,0 +1,24 @@
+\section{Совместное применение многоголового GRU и MTL-LTH}
+\label{sec:integration13}
+
+На следующем этапе многоголовый GRU объединяется с MTL-LTH в сети для определения пола, возраста, распознавания команд, классификации сцен и детектирования событий. Многоголовый декодер меняет рекуррентную часть SED, тогда как MTL-LTH определяет глубину общего кодировщика и сохраняемые связи.
+
+Cross Mean Teacher в данном сравнении не применяется. Это позволяет отделить сочетание двух архитектурных решений от влияния дополнительного обучающего сигнала. Для обычного и многоголового декодеров используется одинаковое правило выбора общей глубины; выбранные значения при этом могут различаться. Результат оценивается до разреживания и после дообучения разреженной модели.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Совместное применение многоголового GRU и MTL-LTH}
+\label{tab:integration13_pending}
+\begin{tabularx}{\linewidth}{@{}Xccc@{}}
+\toprule
+Подход & Параметры & MACs & AR, \% \\
+\midrule
+Обычная MTL & \pendingresult & \pendingresult & \pendingresult \\
+Multi-head GRU & \pendingresult & \pendingresult & \pendingresult \\
+MTL-LTH & \pendingresult & \pendingresult & \pendingresult \\
+Multi-head GRU и MTL-LTH & \pendingresult & \pendingresult & \pendingresult \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\experimentplaceholder{GRU-MTL-LTH}{Показать все пять метрик и Accuracy Reduction. Проверить, сохраняет ли сочетание многоголового GRU и MTL-LTH качество при меньшем числе параметров. Указать, как меняются выбранная глубина и количество операций.}

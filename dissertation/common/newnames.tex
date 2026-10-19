@@ -2,3 +2,12 @@
 \newcommand{\authorbibtitle}{Публикации автора по теме диссертации}
 \newcommand{\fullbibtitle}{Список литературы} % (ГОСТ Р 7.0.11-2011, 4)
 \newcommand{\propositions}{\defpositions} % Existing heading used in characteristic.tex
+
+
+% Редакционные заглушки: удалить после завершения соответствующего анализа.
+\newcommand{\pendingresult}{\textemdash}
+\newcommand{\experimentplaceholder}[2]{%
+  \par\medskip\noindent\fbox{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+    \small\textbf{Результаты ожидаются: #1.}\par\smallskip #2
+    \end{minipage}}\par\medskip}

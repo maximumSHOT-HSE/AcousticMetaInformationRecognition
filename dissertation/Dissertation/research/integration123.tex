@@ -1,0 +1,70 @@
+\section{Совместное применение многоголового GRU, Cross Mean Teacher и MTL-LTH}
+\label{sec:integration123}
+
+Заключительный этап объединяет три подхода в целевой пятизадачной сети. Многоголовый GRU формирует компактный декодер SED, Cross Mean Teacher переиспользует данные отдельных задач, а MTL-LTH выбирает общую часть кодировщика и разреживает связи. Предполагаемый результат --- одна компактная модель, одновременно распознающая аудиометаинформацию различных типов.
+
+\subsection{Сравнение сочетаний на пяти задачах}
+
+Для оценки вклада каждого подхода сопоставляются обычная многозадачная сеть, отдельные подходы, их попарные сочетания и совместное применение всех трёх. Двухзадачные результаты SED и ASC и трёхзадачные результаты GC, AC и SCR не подставляются вместо соответствующих пятизадачных оценок.
+
+В таблицах используются сокращения: MH-GRU --- Multi-head GRU, CMT --- Cross Mean Teacher. MTL-LTH обозначает выбор общей глубины с последующим разреживанием и дообучением.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Качество отдельных подходов и их сочетаний на пяти задачах}
+\label{tab:all_combinations_pending}
+\begin{tabularx}{\linewidth}{@{}Xcccccc@{}}
+\toprule
+Подход & GC & AC & SCR & ASC & SED & AR, \% \\
+\midrule
+Обычная MTL & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+CMT & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU и CMT & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+MTL-LTH & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU и MTL-LTH & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+CMT и MTL-LTH & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU, CMT и MTL-LTH & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult & \pendingresult \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Размер и количество операций пятизадачных моделей}
+\label{tab:all_resources_pending}
+\begin{tabularx}{\linewidth}{@{}Xccc@{}}
+\toprule
+Подход & $P_{\mathrm{dense}}$ & $P_{\mathrm{active}}$ & MACs \\
+\midrule
+Обычная MTL & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU & \pendingresult & \pendingresult & \pendingresult \\
+CMT & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU и CMT & \pendingresult & \pendingresult & \pendingresult \\
+MTL-LTH & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU и MTL-LTH & \pendingresult & \pendingresult & \pendingresult \\
+CMT и MTL-LTH & \pendingresult & \pendingresult & \pendingresult \\
+MH-GRU, CMT и MTL-LTH & \pendingresult & \pendingresult & \pendingresult \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\experimentplaceholder{ALL-COMBINATIONS-TABLES}{Заполнить таблицы завершёнными пятизадачными результатами. Указать метрики GC, AC, SCR, ASC и SED, однозадачные ориентиры, число плотных и активных параметров, а также количество MACs при одинаковых входных данных.}
+
+\subsection{Сохранение качества при уменьшении размера}
+
+В этом режиме сравниваются модели, достигающие близких значений качества по каждой задаче. Определяется, позволяет ли совместное применение подходов уменьшить размер относительно обычной MTL и относительно каждого отдельного подхода. Помимо Accuracy Reduction проверяются все частные метрики: улучшение одной задачи не должно скрывать ухудшение другой.
+
+\experimentplaceholder{ALL-COMBINATIONS-SIZE}{Выбрать модели близкого качества, привести сокращение числа параметров и объёма хранения весов. Отдельно оценить изменение MACs.}
+
+\subsection{Повышение качества при сопоставимом размере}
+
+Здесь сопоставляются модели близкого размера. Изменение ширины кодировщика для использования параметров, высвобожденных при декомпозиции GRU, явно отделяется от замены самого декодера. Для разреженных моделей учитываются активные веса и способ их хранения.
+
+\experimentplaceholder{ALL-COMBINATIONS-QUALITY}{Показать, какое сочетание повышает Accuracy Reduction и частные метрики при сопоставимом размере. Разобрать причины положительного или отрицательного взаимодействия подходов на основании результатов.}
+
+\subsection{Итог построения компактной системы}
+
+Совместное применение подходов оценивается по тому, какие ограничения целевой системы удалось преодолеть. Параметрическая компактность и количество операций характеризуют модель; выводы о задержке и энергопотреблении требуют измерений на конкретном устройстве.
+
+\experimentplaceholder{ALL-COMBINATIONS-SYNTHESIS}{Указать достигнутые качество и размер пятизадачной модели, сравнить её с обычной MTL и отдельными подходами. Сформулировать, в каких условиях сочетание полезно и какие ограничения остаются.}
