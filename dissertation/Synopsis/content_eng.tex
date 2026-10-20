@@ -80,11 +80,9 @@ In Section \ref{sec:compress_gru_limit}, the limitations of the conducted resear
 
 \textbf{Section~\ref{sec:mtl_train_algos_exps}} reports the original SED and ASC comparison. CrossHardMTL increases ASC accuracy from 40.92\% to 42.30\% and SED event-based $F_1$ from 39.05\% to 39.96\% relative to HardMTL. The same benefit is not observed for CrossSoftMTL. The separate FreezeMTL comparison reaches 42.44\% for ASC and 45.86\% for SED with 633.5K parameters.
 
-\textbf{Section~\ref{sec:integration12}} investigates Cross Mean Teacher together with the multi-head GRU, separating decoder changes from reallocation of parameters to the encoder. Section~\ref{sec:mean_teacher_mtl_limit} discusses teacher errors, domain differences, and limitations of transfer to larger task sets.
+\textbf{Section~\ref{sec:cross_multitask}} extends Cross Mean Teacher to gender, age, command recognition, and ASC. Gender and command accuracy improve, while age accuracy and ASC macro $F_1$ decrease. Accuracy Reduction changes from $-4.33\%$ to $-6.35\%$, so the extension does not improve the worst-task criterion. Section~\ref{sec:mean_teacher_mtl_limit} discusses pseudo-label reliability, domain differences, and the dependence of transfer on the optimisation strategy.
 
-\experimentplaceholder{SYNMACsIS-EN-GRU-CMT}{Insert results of combining the multi-head GRU and Cross Mean Teacher.}
-
-\textbf{Chapter~\ref{chapt5}} develops MTL-LTH and then studies its combinations with the earlier approaches in the five-task system.
+\textbf{Chapter~\ref{chapt5}} develops MTL-LTH and then analyses shared-depth selection and the joint use of the multi-head GRU and Cross Mean Teacher in the five-task system.
 
 \textbf{Section~\ref{sec:classic_hmtl}} reviews hierarchical task structures and architectural branching. Section~\ref{sec:classic_compress_nn_base_on_lth} reviews lottery ticket and pruning approaches, distinguishing weight reset from fine-tuning retained weights.
 
@@ -92,9 +90,11 @@ In Section \ref{sec:compress_gru_limit}, the limitations of the conducted resear
 
 \textbf{Section~\ref{sec:method3_experiments}} evaluates gender, age, and command recognition using Common Voice and Speech Commands. The dense four-shared-layer model reaches Accuracy Reduction $-1.3\%$ at 63K parameters. MTL-LTH preserves this value at 30K active parameters. Comparisons include LT4REC, Prefix Sharing, Large-to-Small, and reduced task-specific decoders.
 
-\textbf{Section~\ref{sec:integration13}} combines MTL-LTH with the multi-head GRU. Section~\ref{sec:integration23} combines MTL-LTH with Cross Mean Teacher using the ordinary decoder. Section~\ref{sec:integration123} combines all three approaches and compares them with ordinary MTL, the individual approaches, and their pairwise combinations on all five tasks. Both smaller size at preserved quality and improved quality at comparable size are considered. Section~\ref{sec:mtl_lth_limit} discusses architectural and sparsity limitations.
+\textbf{Subsection~\ref{sec:sharing_depth_five}} studies dense five-task networks with different shared encoder depths. The one-shared-layer model reaches AR $-8.28\%$, compared with $-8.80\%$ for four shared layers, while MACs increase from 664.38M to 1013.65M. The preferred depth therefore depends on the task set and changes the trade-off between shared computation and task quality.
 
-\experimentplaceholder{SYNMACsIS-EN-FIVE-TASKS}{Insert the final five-task findings, including individual task quality, Accuracy Reduction, parameters, and MACs.}
+\textbf{Section~\ref{sec:five_task_results}} compares ordinary five-task MTL with the multi-head GRU, Cross Mean Teacher, and their joint use. AR values are $-8.80\%$, $-9.83\%$, $-8.92\%$, and $-11.11\%$, respectively. The combined configuration does not improve the overall result. Differences in decoder width and model size are explicitly accounted for rather than attributing every change to the number of heads.
+
+Limited effective capacity of the compact shared representation is proposed as a possible explanation, alongside domain differences, teacher reliability, and optimisation effects. The experiments do not establish a unique cause. Systematic model expansion is a reasonable direction for future work but increases memory and operation requirements and may leave the selected class of compact models. Section~\ref{sec:mtl_lth_limit} discusses the limits of architectural transfer and sparsity. The final analysis distinguishes the benefits of individual approaches from the absence of an additive benefit in the investigated combinations.
 
 \section*{Conclusion}
 \input{common/concl_eng}

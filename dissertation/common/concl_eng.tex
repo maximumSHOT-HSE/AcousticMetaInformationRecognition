@@ -8,8 +8,12 @@ Chapter 3 develops Cross Mean Teacher for reuse of datasets with missing cross-t
 
 Chapter 4 develops MTL-LTH, combining shared-depth selection with pruning and fine-tuning. On gender, age, and command recognition, the four-shared-layer dense model reaches Accuracy Reduction $-1.3\%$ with 63K parameters. MTL-LTH preserves this value with 30K active parameters and outperforms the evaluated sparse alternatives in this setting.
 
-\experimentplaceholder{CONCLUSION-EN-COMBINATIONS}{Add verified findings for combinations of the multi-head GRU, Cross Mean Teacher, and MTL-LTH, including the final five-task system.}
+Extending Cross Mean Teacher to gender, age, command recognition, and ASC changes AR from $-4.33\%$ to $-6.35\%$, despite improvements in some tasks. For dense five-task networks, selecting one shared layer gives AR $-8.28\%$ versus $-8.80\%$ for four layers, while MACs increase from 664.38M to 1013.65M. These results show that transfer and architectural choices depend on the task set.
 
-\experimentplaceholder{CONCLUSION-EN-GOAL}{State whether the goal of a single compact model for simultaneous recognition of different audio metadata types has been achieved. Support the conclusion with final task metrics, model size, and MACs.}
+In the final five-task series, ordinary MTL reaches AR $-8.80\%$, the multi-head GRU variant $-9.83\%$, Cross Mean Teacher $-8.92\%$, and their joint use $-11.11\%$. The investigated combination does not provide an additive benefit. Model width and evaluation strategy differences limit generalisation of this result.
 
-Future research includes improving teacher reliability across domains, extending the task set, transferring the selected structure to other architectures, and evaluating memory, latency, and energy consumption on target devices.
+Limited effective capacity of the shared representation is proposed as a plausible explanation for degradation under multiple tasks and agreement constraints. The experiments do not isolate this factor from domain differences, teacher reliability, or optimisation. It is therefore a working hypothesis rather than a demonstrated unique cause.
+
+The goal is realised in constructing a compact network that simultaneously recognises five types of audio metadata. At 2.108M parameters, it reaches 95.63\% gender accuracy, 63.26\% age accuracy, 92.84\% command accuracy, 45.03\% ASC macro $F_1$, and 57.73\% SED event-based $F_1$. Preservation of all single-task reference quality levels remains unresolved, as reflected by negative AR. The result establishes both the achieved system and its limits.
+
+Future research includes controlled expansion of the shared encoder, selection of useful transfer directions, more reliable teacher predictions, and deployment measurements. Substantial expansion raises memory and operation requirements and may leave the selected class of compact networks; searching larger architectures is treated as a separate research direction.
