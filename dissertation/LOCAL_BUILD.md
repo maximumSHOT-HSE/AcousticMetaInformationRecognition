@@ -65,4 +65,4 @@ sudo apt-get install texlive-xetex texlive-latex-extra texlive-lang-cyrillic \
 
 ## Автореферат
 
-`python3 build.py synopsis` — отдельная цель для synopsis.tex с результатом build/synopsis/synopsis.pdf. Этот вспомогательный документ может иметь свои исходные ошибки; подтверждённая сборка относится к основной диссертации.
+`python3 build.py synopsis` — отдельная цель для synopsis.tex с результатом build/synopsis/synopsis.pdf. Результат — `build/synopsis/synopsis.pdf`. Это отдельный реферат с теми же общей характеристикой и содержательным изложением, которые включаются в основную диссертацию. Его титульный лист не содержит неподтверждённых сведений об оппонентах и дате защиты.

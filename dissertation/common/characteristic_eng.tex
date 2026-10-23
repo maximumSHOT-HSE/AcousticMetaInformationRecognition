@@ -2,12 +2,12 @@
 
 \thoroughnesseng Compact single-task architectures, shared encoders, teacher--student learning, hierarchical MTL, and pruning offer complementary tools. Their combination requires explicit control of model capacity, missing labels, and task interference. Improvements of individual components do not automatically imply an improvement of the full system.
 
-\aimeng is to create a compact multitask neural network capable of simultaneously recognizing audio metadata of different types under limited computational resources.
+\aimeng is to develop methods for constructing compact multitask neural networks and a training algorithm for joint audio metainformation recognition under limited computational resources.
 
 The research addresses the \taskseng:
 \begin{enumerate}
 \item Analyse audio metadata recognition and compact neural network methods.
-\item Develop an architecture optimisation method for a single task, using SED as the example.
+\item Develop a construction method for a compact SED model based on structural decomposition of its GRU decoder.
 \item Develop a multitask training algorithm for joint SED and ASC.
 \item Develop a method for constructing a compact multitask architecture with shared and specialised parameters.
 \item Experimentally evaluate the proposed approaches and compare them with published alternatives.
@@ -17,22 +17,22 @@ The research addresses the \taskseng:
 
 \defpositionseng
 \begin{enumerate}
-\item A multi-head recurrent decoder that decomposes a large GRU into parallel smaller GRUs, enabling the study of reduced recurrent cost at controlled model quality.
-\item Cross Mean Teacher, which transfers teacher predictions to student outputs for tasks without labels in the current dataset.
-\item A two-stage method combining a restricted search over shared encoder depth with sparse subnetwork selection and fine-tuning.
+\item A method for constructing a compact neural network model for sound event detection, based on decomposing one recurrent GRU decoder block into parallel blocks with smaller hidden states, reducing parameter count and computational complexity while preserving detection accuracy.
+\item A multitask training algorithm for joint sound event detection and acoustic scene classification with incomplete cross-task reference annotations. For recordings labelled for one task but not the other, student predictions are aligned with predictions of a teacher whose parameters are updated by exponential moving average.
+\item A method for constructing the architecture of a compact multitask neural network model for joint audio metainformation recognition, based on a restricted selection of the number of shared layers, pruning of the selected model, and fine-tuning.
 \end{enumerate}
 
-\noveltyeng The work investigates architectural decomposition, reuse of task-specific datasets, and constrained parameter sharing as connected components of one compact audio system. Their individual benefits and limits of transfer are investigated in separate task settings and in additional multitask comparisons. The investigated combination does not provide an additive benefit.
+\noveltyeng The specific contributions are: restricting recurrent connections to individual heads while preserving total representation width; extending teacher--student alignment to records labelled only for another task; and separating shared-depth selection from connection pruning inside an architecture with fixed task-specific branches. These mechanisms address model structure and cross-task supervision rather than claim a universal benefit from combining the approaches.
 
 \theorinfluenceeng The work develops a common framework for analysing decoder capacity, cross-task transfer, and parameter sharing under limited model capacity. Pruning refines a selected architecture without being assumed to recover arbitrary branching structures.
 
-\pracinfluenceeng The methods target local audio analysis with reduced model resources. Practical latency, memory use, and energy consumption on specific devices require deployment measurements in addition to parameter and MACs estimates.
+\pracinfluenceeng The proposed methods and algorithm support compact local models of speaker attributes, speech commands, and acoustic context.
 
 \reliabilityeng Results are interpreted within the stated data partitions and evaluation rules. Additional comparisons use one model state selected by Accuracy Reduction. The additional comparisons report individual task quality and Accuracy Reduction. Limited representation capacity is discussed as a plausible explanation of the observed degradation, without claiming a unique causal mechanism.
 
-\objecteng is the recognition of audio metadata under computational resource constraints.
+\objecteng comprises neural network models and machine learning processes for joint audio metainformation recognition under limited computational resources.
 
-\subjecteng comprises methods for constructing, training, and compressing compact multitask neural networks for audio analysis.
+\subjecteng comprises methods for constructing compact multitask model architectures and a training algorithm for audio data with incomplete cross-task reference annotations.
 
 \complianceeng. According to the specialty passport 1.2.1 — "Artificial Intelligence and Machine Learning," the dissertation belongs to the research area "4. Development of methods, algorithms, and creation of artificial intelligence and machine learning systems for processing and analyzing natural language texts, for images, speech, biomedicine, and other special types of data."
 
