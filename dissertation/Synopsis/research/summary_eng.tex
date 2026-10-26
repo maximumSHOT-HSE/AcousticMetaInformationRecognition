@@ -45,6 +45,31 @@ With the same convolutional encoder, the investigated single-head model has 5.0 
 
 The smallest configuration loses quality. Thus structural decomposition can improve parameter efficiency in some tested configurations, but reducing each head too far can limit representation capacity. Quality and size must be evaluated together.
 
+\textbf{Construction of a compact multitask architecture.}
+MTL-LTH is first investigated for gender, age, and speech command recognition. It selects a shared depth from permitted layer boundaries, then prunes and fine-tunes the selected architecture. For shared depth $d$, the model and selection rule are
+\begin{equation}
+ \widehat y_t=D_{t,d}(E_d(x)),\qquad
+ d^*=\underset{d\in\mathcal D}{\operatorname{arg\,max}}
+                    \mathrm{AR}_{\mathrm{val}}(\theta_d).
+\end{equation}
+A sequential encoder with $L$ permitted boundaries gives a linear number of candidates. The method does not enumerate arbitrary task trees. Candidate selection uses validation quality; the final quality is assessed separately.
+
+Pruning introduces a binary connection mask:
+\begin{equation}
+ \theta_{\mathrm{sparse}}=m\odot\theta_{\mathrm{dense}},\qquad
+ m_\ell\in\{0,1\}.
+\end{equation}
+The retained trained weights are fine-tuned. This version does not require resetting them to the initial values. Pruning acts inside a selected structure and cannot reconnect physically separate task branches into shared deep layers. Depth selection and pruning therefore operate at different structural levels.
+
+\begin{figure}[htbp]
+ \centering\includegraphics[width=0.48\linewidth,height=0.32\textheight,keepaspectratio]{mtl_lth_algo_2.png}
+ \caption{Pruning inside the selected shared and task-specific structure}
+\end{figure}
+
+Dense models with one through eight shared layers achieve AR values of $-4.7$, $-3.4$, $-1.4$, $-1.3$, $-2.1$, $-3.0$, $-3.0$, and $-7.0\%$. Four shared layers give a dense model of 63 thousand parameters. MTL-LTH reduces it to approximately 30 thousand active parameters at the same AR of $-1.3\%$. This preserves the quality of the selected dense model, rather than matching every single-task reference.
+
+At similar active size, LT4REC with four shared layers has 28.7 thousand parameters and AR $-9.3\%$, Prefix Sharing has 30.7 thousand and $-20.5\%$, and Large-to-Small has 30.5 thousand and $-6.5\%$. These results support selecting shared depth before pruning in the investigated setting. They do not establish a globally optimal hierarchy for all tasks.
+
 \textbf{Multitask training with incomplete cross-task annotations.}
 The original training study combines SED and ASC. A scene dataset provides scene labels, and an event dataset provides event labels, but a recording normally lacks the other task's reference label. Standard multitask learning uses the available labelled output and shares encoder parameters. Cross Mean Teacher additionally trains the unlabelled output on the same recording by teacher--student alignment.
 
@@ -82,31 +107,6 @@ The student uses reference annotations where available and teacher predictions f
 
 In the alternating scheme, alignment improves ASC by 1.38 percentage points and SED by 0.91 points. The simultaneous scheme does not show the same benefit. In the additional GC, AC, SCR, and ASC comparison, gains for GC and SCR coexist with losses for AC and ASC; AR changes from $-4.33\%$ to $-6.35\%$. Individual improvements therefore do not establish improvement under the worst-task criterion.
 
-\textbf{Construction of a compact multitask architecture.}
-MTL-LTH is first investigated for gender, age, and speech command recognition. It selects a shared depth from permitted layer boundaries, then prunes and fine-tunes the selected architecture. For shared depth $d$, the model and selection rule are
-\begin{equation}
- \widehat y_t=D_{t,d}(E_d(x)),\qquad
- d^*=\underset{d\in\mathcal D}{\operatorname{arg\,max}}
-                    \mathrm{AR}_{\mathrm{val}}(\theta_d).
-\end{equation}
-A sequential encoder with $L$ permitted boundaries gives a linear number of candidates. The method does not enumerate arbitrary task trees. Candidate selection uses validation quality; the final quality is assessed separately.
-
-Pruning introduces a binary connection mask:
-\begin{equation}
- \theta_{\mathrm{sparse}}=m\odot\theta_{\mathrm{dense}},\qquad
- m_\ell\in\{0,1\}.
-\end{equation}
-The retained trained weights are fine-tuned. This version does not require resetting them to the initial values. Pruning acts inside a selected structure and cannot reconnect physically separate task branches into shared deep layers. Depth selection and pruning therefore operate at different structural levels.
-
-\begin{figure}[htbp]
- \centering\includegraphics[width=0.48\linewidth,height=0.32\textheight,keepaspectratio]{mtl_lth_algo_2.png}
- \caption{Pruning inside the selected shared and task-specific structure}
-\end{figure}
-
-Dense models with one through eight shared layers achieve AR values of $-4.7$, $-3.4$, $-1.4$, $-1.3$, $-2.1$, $-3.0$, $-3.0$, and $-7.0\%$. Four shared layers give a dense model of 63 thousand parameters. MTL-LTH reduces it to approximately 30 thousand active parameters at the same AR of $-1.3\%$. This preserves the quality of the selected dense model, rather than matching every single-task reference.
-
-At similar active size, LT4REC with four shared layers has 28.7 thousand parameters and AR $-9.3\%$, Prefix Sharing has 30.7 thousand and $-20.5\%$, and Large-to-Small has 30.5 thousand and $-6.5\%$. These results support selecting shared depth before pruning in the investigated setting. They do not establish a globally optimal hierarchy for all tasks.
-
 \textbf{Extension to five tasks and combination of approaches.}
 The five-task setting adds ASC and SED to GC, AC, and SCR. For one, two, three, and four shared layers, parameter counts are 2.156, 2.140, 2.124, and 2.108 million, and AR values are $-8.28$, $-9.25$, $-10.16$, and $-8.80\%$. The corresponding MACs are 1013.65, 759.63, 696.13, and 664.38 million for a $1000\times64$ input, evaluating the common encoder once. The best reported AR and the lowest operation count belong to different configurations.
 
@@ -128,8 +128,8 @@ The investigated combination does not improve conventional MTL. All five individ
 \subsection*{Main results}
 \begin{enumerate}
  \item A construction method based on GRU decomposition reduces the tested fixed-encoder SED model from 5.0 to 3.2 million parameters while increasing event $F_1$ from 61.07 to 62.53\%.
- \item A training method reuses recordings without target-task reference annotations. With alternating updates, original ASC and SED quality increases from 40.92 to 42.30\% and from 39.05 to 39.96\%, respectively.
  \item An architecture construction method combines shared-depth selection with pruning and fine-tuning. For GC, AC, and SCR, AR remains $-1.3\%$ at 30 thousand active parameters instead of 63 thousand dense parameters.
+ \item A training method reuses recordings without target-task reference annotations. With alternating updates, original ASC and SED quality increases from 40.92 to 42.30\% and from 39.05 to 39.96\%, respectively.
  \item A compact five-task model is constructed and evaluated. The investigated combination does not provide an additional quality benefit, defining an experimental limitation rather than invalidating the separate results.
 \end{enumerate}
 Future work includes capacity-controlled comparisons, selection of useful transfer directions, and measurements on target devices.
