@@ -1,8 +1,8 @@
-\actualityeng A compact on-device audio system must accommodate several tasks within a shared resource budget. Cloud processing introduces dependence on connectivity and requires transmitting audio beyond the device. The target system in this thesis jointly performs gender and age classification, speech command recognition, acoustic scene classification, and sound event detection.
+\actualityeng{} A compact on-device audio system must accommodate several tasks within a shared resource budget. Cloud processing introduces dependence on connectivity and requires transmitting audio beyond the device. The target system in this thesis jointly performs gender and age classification, speech command recognition, acoustic scene classification, and sound event detection.
 
-\thoroughnesseng Compact single-task architectures, shared encoders, teacher--student learning, hierarchical MTL, and pruning offer complementary tools. Their combination requires explicit control of model capacity, missing labels, and task interference. Improvements of individual components do not automatically imply an improvement of the full system.
+\thoroughnesseng{} Compact single-task architectures, shared encoders, teacher--student learning, hierarchical MTL, and pruning offer complementary tools. Their combination requires explicit control of model capacity, missing labels, and task interference. Improvements of individual components do not automatically imply an improvement of the full system.
 
-\aimeng is to develop methods for constructing and training compact multitask neural network models for audio metainformation recognition that reduce the number of parameters while preserving recognition accuracy or improve accuracy at a comparable parameter count.
+\aimeng{} is to develop methods for constructing and training compact multitask neural network models for audio metainformation recognition that reduce the number of parameters while preserving recognition accuracy or improve accuracy at a comparable parameter count.
 
 The research addresses the \taskseng:
 \begin{enumerate}
@@ -13,7 +13,7 @@ The research addresses the \taskseng:
 \item Experimentally evaluate the proposed approaches and compare them with published alternatives.
 \end{enumerate}
 
-\methodseng The study uses convolutional and recurrent neural networks, exponential moving average teachers, cross-task consistency losses, architectural search over shared depth, and magnitude pruning with fine-tuning. Evaluation includes per-task quality, Accuracy Reduction, parameter counts, MACs, and controlled experimental conditions.
+\methodseng{} The study uses convolutional and recurrent neural networks, exponential moving average teachers, cross-task consistency losses, architectural search over shared depth, and magnitude pruning with fine-tuning. Evaluation includes per-task quality, Accuracy Reduction, parameter counts, MACs, and controlled experimental conditions.
 
 \defpositionseng
 \begin{enumerate}
@@ -22,17 +22,17 @@ The research addresses the \taskseng:
 \item A method for constructing the architecture of a compact multitask neural network model for joint audio metainformation recognition, based on a restricted selection of the number of shared layers, pruning of the selected model, and fine-tuning.
 \end{enumerate}
 
-\noveltyeng The specific contributions are: restricting recurrent connections to individual heads while preserving total representation width; extending teacher--student alignment to records labelled only for another task; and separating shared-depth selection from connection pruning inside an architecture with fixed task-specific branches. These mechanisms address model structure and cross-task supervision rather than claim a universal benefit from combining the approaches.
+\noveltyeng{} the specific contributions are: restricting recurrent connections to individual heads while preserving total representation width; extending teacher--student alignment to records labelled only for another task; and separating shared-depth selection from connection pruning inside an architecture with fixed task-specific branches. These mechanisms address model structure and cross-task supervision rather than claim a universal benefit from combining the approaches.
 
-\theorinfluenceeng The work develops a common framework for analysing decoder capacity, cross-task transfer, and parameter sharing under limited model capacity. Pruning refines a selected architecture without being assumed to recover arbitrary branching structures.
+\theorinfluenceeng{} The work develops a common framework for analysing decoder capacity, cross-task transfer, and parameter sharing under limited model capacity. Pruning refines a selected architecture without being assumed to recover arbitrary branching structures.
 
-\pracinfluenceeng The proposed methods support compact local models of speaker attributes, speech commands, and acoustic context.
+\pracinfluenceeng{} The proposed methods support compact local models of speaker attributes, speech commands, and acoustic context.
 
-\reliabilityeng Results are interpreted within the stated data partitions and evaluation rules. Additional comparisons use one model state selected by Accuracy Reduction. The additional comparisons report individual task quality and Accuracy Reduction. Limited representation capacity is discussed as a plausible explanation of the observed degradation, without claiming a unique causal mechanism.
+\reliabilityeng{} Results are interpreted within the stated data partitions and evaluation rules. Additional comparisons use one model state selected by Accuracy Reduction. The additional comparisons report individual task quality and Accuracy Reduction. Limited representation capacity is discussed as a plausible explanation of the observed degradation, without claiming a unique causal mechanism.
 
-\objecteng comprises machine learning methods for neural network models performing joint audio metainformation recognition under limited computational resources.
+\objecteng{} comprises machine learning methods for neural network models performing joint audio metainformation recognition under limited computational resources.
 
-\subjecteng comprises methods for constructing and training compact multitask models using audio data with incomplete cross-task reference annotations.
+\subjecteng{} comprises methods for constructing and training compact multitask models using audio data with incomplete cross-task reference annotations.
 
 \complianceeng. According to the specialty passport 1.2.1 — "Artificial Intelligence and Machine Learning," the dissertation belongs to the research area "4. Development of methods, algorithms, and creation of artificial intelligence and machine learning systems for processing and analyzing natural language texts, for images, speech, biomedicine, and other special types of data."
 
