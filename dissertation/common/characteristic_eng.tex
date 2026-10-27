@@ -1,49 +1,290 @@
-\actualityeng{} A compact on-device audio system must accommodate several tasks within a shared resource budget. Cloud processing introduces dependence on connectivity and requires transmitting audio beyond the device. The target system in this thesis jointly performs gender and age classification, speech command recognition, acoustic scene classification, and sound event detection.
+\actualityeng{} Intelligent devices must interact with users by taking account
+of both the content of a spoken message and the surrounding context. An audio
+signal provides several types of information that can be used to adapt the
+behaviour of a device.
 
-\thoroughnesseng{} Compact single-task architectures, shared encoders, teacher--student learning, hierarchical MTL, and pruning offer complementary tools. Their combination requires explicit control of model capacity, missing labels, and task interference. Improvements of individual components do not automatically imply an improvement of the full system.
+This thesis addresses audio metainformation recognition: extracting information
+from an audio signal in addition to its immediate spoken content. The following
+types of information are considered:
+\begin{itemize}
+ \item Who is speaking: gender classification (GC) and age classification (AC).
+ \item Where the interaction takes place: acoustic scene classification (ASC).
+ \item Which events occur around the user: sound event detection (SED).
+ \item Which command the user gives: speech command recognition (SCR).
+\end{itemize}
+These tasks describe different properties of the same audio signal and together
+form a set of audio metainformation recognition functions. Implementing them
+jointly requires coordinated architecture construction and training on datasets
+with different annotations.
 
-\aimeng{} is to improve the compactness of multitask neural network models for audio metainformation recognition by developing construction and training methods that reduce parameter count while preserving recognition accuracy.
+Each task can be solved by a separate specialised neural network. This approach,
+however, requires storing and running several models. For consumer devices,
+this is a substantial limitation. Mobile devices, smart speakers, watches,
+televisions, headphones, and smart-home components have limited computation,
+memory, and energy resources. Unlike server systems, they are not designed
+to process audio continuously using neural networks that require large amounts
+of memory and computation.
 
-The research addresses the \taskseng:
+On-device analysis offers practical advantages: it removes the need to transmit
+audio to a remote server for the predictions under consideration and reduces
+dependence on connectivity. Possible reductions in latency and energy use
+depend on the target device and require separate verification. A conflict
+therefore arises between providing multiple audio analysis functions and the
+limited resources of the end device.
+
+\textbf{The proposed solution} is to perform all the considered tasks on the
+device using one compact multitask neural network. In multi-task learning
+(MTL), several tasks share part of a model's parameters. A typical architecture
+contains a shared encoder that represents the input audio and specialised
+decoders for individual tasks
+\cite{liu2019end,ma2018modeling,misra2016cross,ruder2019latent}.
+Sharing parameters can potentially reduce total memory and computational
+requirements compared with running separate specialised models.
+
+Replacing separate models with one multitask network does not completely
+resolve the problem. Constructing the proposed system requires overcoming
+three related barriers.
+
+\textbf{The first barrier is the computational complexity of individual
+model components.}
+
+Even a compact model can contain components that account for a substantial
+share of its parameters and computation. Sound event recognition models,
+in particular, use recurrent decoders. Analysis of SED solutions shows that
+after replacing a large encoder with a compact convolutional neural network
+(CNN), a substantial share of parameters can belong to the recurrent neural
+network (RNN) decoder. The investigated decoder uses gated recurrent units
+(GRUs), making its structural modification a natural first step towards
+a compact audio analysis system.
+
+SED is chosen as the first task for two reasons. It is a major audio analysis
+task that provides information about events around the user. Its recurrent
+decoder is also resource-intensive, so reducing decoder complexity directly
+supports construction of a compact model.
+
+The first stage therefore reduces the parameter count and computational
+complexity of the GRU decoder while preserving SED recognition quality.
+The result provides a basis for subsequently combining several tasks
+within one model.
+
+\textbf{The second barrier is selecting the multitask architecture.}
+
+Increasing the number of jointly learned tasks introduces a structural problem.
+A simple multitask architecture assumes a fixed division of parameters:
+part of the network is shared, followed by specialised branches. Different
+tasks, however, may require different degrees of feature sharing.
+
+The shared part has limited capacity and serves all tasks. Competition for
+its parameters can cause task interference and degrade individual predictions.
+A predefined shared depth may also fail to reflect the relationships between
+the considered tasks.
+
+This problem becomes particularly important when the set of audio analysis
+functions is extended. Shared structure is first studied for joint gender,
+age, and speech command recognition. Shared-depth selection is then extended
+to a network performing five tasks:
+\begin{itemize}
+ \item Sound event recognition (SED).
+ \item Acoustic scene recognition (ASC).
+ \item Gender recognition (GC).
+ \item Age recognition (AC).
+ \item Speech command recognition (SCR).
+\end{itemize}
+For this number of tasks, it is necessary to determine both how to train
+the tasks jointly and how to structure the network: which parameters to share,
+where to separate tasks, and how to reduce active parameters without
+substantial quality degradation.
+
+The second stage therefore selects an effective compact multitask architecture
+and establishes the division between shared and specialised parameters.
+
+\textbf{The third barrier is the difference in annotations between tasks.}
+
+After establishing principles for a compact multitask architecture, the next
+question is how to use separate datasets annotated primarily for their original
+tasks. SED and ASC form the initial setting. They describe sound events and
+overall acoustic context, respectively. Standardised tasks of the international
+Detection and Classification of Acoustic Scenes and Events (DCASE) challenge
+allow training strategies to be compared reproducibly.
+
+A recording from an SED dataset generally has no reference ASC annotation,
+and vice versa. Simply combining the datasets therefore does not use all
+available information for both outputs. The proposed Cross Mean Teacher
+method addresses this limitation: predictions of a teacher with exponentially
+averaged parameters provide targets for an output without reference labels,
+and the student minimises a prediction consistency loss. After investigation
+on SED and ASC, the method is evaluated with more tasks and in combination
+with the preceding architectural solutions.
+
+The third stage therefore concerns training with incomplete cross-task
+reference annotations and testing compatibility of the developed methods.
+
+These limitations are treated as aspects of one scientific problem:
+constructing a compact multitask model that effectively uses limited parameters
+and incompletely annotated cross-task data. The primary compactness criterion
+is reducing parameter count while preserving recognition accuracy;
+multiply--accumulate operations (MACs) are also considered. The effectiveness of joint
+application is evaluated separately from the results of each approach.
+
+The research follows a sequence of related steps towards the target system.
+It first develops a compact SED model with a multi-head GRU decoder.
+MTL-LTH is then proposed for gender, age, and speech command recognition:
+shared encoder depth is selected, after which the network is pruned and
+fine-tuned. Shared-depth selection is also investigated for five tasks.
+Following the architectural methods, Cross Mean Teacher is proposed and
+evaluated on SED and ASC and on an extended task set. The final series
+examines its combination with multi-head GRU and the selected shared
+structure of the five-task network.
+
+\thoroughnesseng{} Modern audio analysis methods predominantly use deep neural
+networks. Convolutional, recurrent, and transformer architectures are applied
+to acoustic scene and sound event recognition. Higher recognition accuracy
+often entails more parameters and computation, limiting on-device use
+under restricted resources.
+
+Model reduction methods include parameter reduction, quantisation, structured
+and unstructured pruning, and knowledge distillation. Compact CNN and
+convolutional recurrent neural network (CRNN) architectures with low
+computational requirements are also studied in audio analysis.
+
+Multitask learning is another relevant direction. A shared architecture allows
+tasks to reuse parameters and can reduce total memory and computation.
+Its effectiveness nevertheless depends on task interactions, the training
+procedure, and the division of parameters.
+
+Task interference is a central MTL problem. Strategies for balancing training,
+separating parameters, and adaptively determining their degree of sharing
+are used to reduce competition.
+
+As more tasks are learned jointly, architecture selection becomes harder.
+A fixed architecture may not distribute representations effectively,
+whereas manual structural selection requires substantial experimentation.
+Methods for constructing compact multitask architectures are therefore needed.
+
+Analysis of existing methods identifies the following sequence of research
+tasks needed for a compact multitask audio analysis system:
 \begin{enumerate}
-\item Analyse audio metadata recognition and compact neural network methods.
-\item Develop a construction method for a compact SED model based on structural decomposition of its GRU decoder.
-\item Develop a method for constructing a compact multitask architecture with shared and specialised parameters.
-\item Develop a multitask training method for joint SED and ASC.
+ \item Construct a compact model for an individual task.
+ \item Select the structure of parameter sharing.
+ \item Train several tasks effectively with incomplete annotations.
+\end{enumerate}
+This sequence determines the structure of the research.
+
+\aimeng{} is to improve the compactness of multitask neural network models
+for audio metainformation recognition by developing construction and training
+methods that reduce parameter count while preserving recognition accuracy.
+
+Achieving this objective requires the \taskseng:
+\begin{enumerate}
+ \item Analyse modern audio metainformation recognition methods and approaches
+ to constructing compact neural networks under limited computational resources.
+ \item Develop a construction method for a compact sound event recognition
+ model based on structural decomposition of its GRU decoder.
+ \item Develop an architecture construction method for a compact multitask
+ neural network based on shared-depth selection, pruning, and fine-tuning.
+ \item Develop a training method for a compact multitask model jointly
+ recognising sound events and acoustic scenes.
 \end{enumerate}
 
-\methodseng{} The study uses convolutional and recurrent neural networks, exponential moving average teachers, cross-task consistency losses, architectural search over shared depth, and magnitude pruning with fine-tuning. Evaluation includes per-task quality, Accuracy Reduction, parameter counts, MACs, and controlled experimental conditions.
+\methodseng{} The research uses deep learning, multitask learning, knowledge
+distillation, structural neural network decomposition, and sparse learning.
+Experiments use public audio datasets and task-appropriate metrics.
+
+Compactness is assessed by parameter count, which characterises weight
+storage, and MACs, which describe computation for a fixed input.
+Effectiveness is evaluated by comparing prediction quality against
+modern baseline and specialised models.
 
 \defpositionseng
 \begin{enumerate}
-\item A method for constructing a compact neural network model for sound event recognition, based on decomposing one recurrent GRU decoder block into parallel blocks with smaller hidden states, reducing parameter count and computational complexity while preserving recognition accuracy.
-\item A method for constructing the architecture of a compact multitask neural network model for joint audio metainformation recognition: shared encoder depth is selected by a restricted search, after which connections are pruned and the model is fine-tuned within the fixed shared and task-specific structure.
-\item A multitask training method for joint recognition of sound events and acoustic scenes with incomplete cross-task reference annotations. For recordings labelled for one task but not the other, student predictions are aligned with predictions of a teacher whose parameters are updated by exponential moving average.
+ \item A method for constructing a compact neural network model for sound
+ event recognition, based on structurally decomposing one recurrent GRU
+ decoder block into parallel blocks with smaller hidden states, reducing
+ parameter count and computational complexity while preserving recognition
+ accuracy.
+ \item A method for constructing the architecture of a compact multitask
+ neural network for joint audio metainformation recognition, in which
+ shared encoder depth is selected by a restricted search, followed by
+ connection pruning and fine-tuning within the fixed shared and specialised
+ branch structure.
+ \item A multitask training method for a compact neural network jointly
+ recognising sound events and acoustic scenes with incomplete cross-task
+ reference annotations. For recordings labelled for one task but not another,
+ student predictions are aligned with those of a teacher whose parameters
+ are updated by exponential moving average.
 \end{enumerate}
 
-\noveltyeng{} the specific contributions are: restricting recurrent connections to individual heads while preserving total representation width; separating shared-depth selection from connection pruning inside an architecture with fixed task-specific branches; and extending teacher--student alignment to records labelled only for another task. These mechanisms address model structure and cross-task supervision rather than claim a universal benefit from combining the approaches.
+\noveltyeng{} the contributions consist in the following distinctions
+of the proposed approaches:
+\begin{enumerate}
+ \item Within-group and between-group hidden-state dependencies are separated
+ in the recurrent decoder. Recurrent connections remain within parallel GRU
+ blocks, whose outputs are concatenated. At a fixed total hidden width,
+ this reduces the quadratic parameter term of recurrent transformations
+ without reducing output representation width.
+ \item Shared and specialised network structure is selected at two levels:
+ shared encoder depth is determined by a restricted search over layer
+ boundaries, and retained connections are selected by pruning within that
+ structure. Pruning preserves the separation of deep task branches,
+ restricting parameter sharing at specialised levels.
+ \item Student--teacher prediction consistency with exponentially averaged
+ teacher weights is extended to cross-task transfer. For a recording
+ labelled for only one task, the student minimises consistency loss against
+ the teacher on another output that lacks a reference annotation.
+ This supplements parameter sharing with cross-task data reuse.
+\end{enumerate}
 
-\theorinfluenceeng{} The work develops a common framework for analysing decoder capacity, cross-task transfer, and parameter sharing under limited model capacity. Pruning refines a selected architecture without being assumed to recover arbitrary branching structures.
+\theorinfluenceeng{} The research advances construction and training methods
+for compact multitask neural networks in audio analysis. The proposed methods
+allow investigation of relationships between the parameter efficiency
+of individual components, joint training strategies, and parameter sharing
+in multitask architectures.
 
-\pracinfluenceeng{} The proposed methods support compact local models of speaker attributes, speech commands, and acoustic context.
+\pracinfluenceeng{} The work develops methods intended to reduce neural
+network parameter count and theoretical computational complexity for audio
+analysis. This is a prerequisite for implementing several audio metainformation
+recognition functions on devices with limited resources.
 
-\reliabilityeng{} Results are interpreted within the stated data partitions and evaluation rules. Additional comparisons use one model state selected by Accuracy Reduction. The additional comparisons report individual task quality and Accuracy Reduction. Limited representation capacity is discussed as a plausible explanation of the observed degradation, without claiming a unique causal mechanism.
+The methods support compact models jointly solving several audio tasks under
+limited capacity. The findings can inform local recognition systems
+for speaker attributes, speech commands, and acoustic context.
 
-\objecteng{} comprises machine learning methods for neural network models performing joint audio metainformation recognition under limited computational resources.
+\reliabilityeng{} The results are supported by public datasets, established
+experimental protocols, comparisons with baseline and specialised models,
+and a series of computational experiments. Standard task metrics are used,
+and the methods are compared with alternative construction and training
+strategies under comparable experimental conditions.
 
-\subjecteng{} comprises methods for constructing and training compact multitask models using audio data with incomplete cross-task reference annotations.
+\objecteng{} comprises machine learning methods for neural network models
+performing joint audio metainformation recognition under limited
+computational resources.
 
-\complianceeng. According to the specialty passport 1.2.1 — "Artificial Intelligence and Machine Learning," the dissertation belongs to the research area "4. Development of methods, algorithms, and creation of artificial intelligence and machine learning systems for processing and analyzing natural language texts, for images, speech, biomedicine, and other special types of data."
+\subjecteng{} comprises methods for constructing and training compact
+multitask neural network models on audio data with incomplete cross-task
+reference annotations.
 
-\probationeng. The main results of the work were reported at the following conferences:
+\complianceeng. Under the passport of specialty 1.2.1, "Artificial Intelligence
+and Machine Learning", the dissertation belongs to research area
+"4. Development of methods, algorithms, and artificial intelligence and
+machine learning systems for processing and analysing natural language texts,
+images, speech, biomedical data, and other specialised data types."
 
+\probationeng. The main results were presented at:
 \begin{itemize}
-    \item The 2026 IEEE International Conference on Acoustics, Speech, and Signal Processing (ICASSP) (04.05.2026 - 08.05.2026, Barcelona, Spain)
-    \item The 37th FRUCT Conference (14.05.2025 - 16.05.2025, Helsinki, Finland, online)
-    \item 54th Scientific and Educational-Methodological Conference of ITMO University (27.01.2025 - 31.01.2025)
-    \item 53rd Scientific and Educational-Methodological Conference of ITMO University (29.01.2024 - 02.02.2024)
+ \item The 2026 IEEE International Conference on Acoustics, Speech, and Signal
+ Processing (ICASSP), 4--8 May 2026, Barcelona, Spain.
+ \item The 37th FRUCT Conference, 14--16 May 2025, Helsinki, Finland, online.
+ \item The 54th Scientific and Educational-Methodological Conference
+ of ITMO University, 27--31 January 2025.
+ \item The 53rd Scientific and Educational-Methodological Conference
+ of ITMO University, 29 January--2 February 2024.
 \end{itemize}
 
-\contributioneng. The independent contributions include problem formulation, development of the proposed methods and algorithms, software implementation, experimental evaluation, analysis of the results, and preparation of scientific publications.
+\contributioneng. The author independently formulated the research tasks,
+developed the proposed methods, implemented the software, conducted
+computational experiments, analysed the results, and prepared the scientific
+publications arising from the research.
 
-\publicationseng. The main results on the dissertation topic are presented in four Scopus-indexed publications~\cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one}.
+\publicationseng. The main results are presented in four Scopus-indexed
+publications by the author
+\cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one}.
