@@ -1,16 +1,39 @@
 \subsection*{Content of the thesis}
 
-\textbf{Problem formulation.}
-The study addresses five types of audio metainformation: gender and age, a speech command class, an acoustic scene class, and sound events with temporal localisation. Separate models duplicate part of feature extraction. A compact multitask model shares an encoder while retaining task-specific outputs. For input $x$, shared encoder $E$, and decoder $D_t$, prediction is $\widehat y_t=D_t(E(x))$. More sharing reduces duplicated computation but can restrict the representations needed by individual tasks.
+\textbf{The introduction} motivates compact multitask audio metainformation
+recognition under limited computational resources. It defines the objective,
+research tasks, object and subject, statements submitted for defence,
+scientific novelty, theoretical and practical significance, and reports
+dissemination and publications.
 
+\textbf{Chapter 1} reviews the research area and establishes the common
+problem formulation. Sections 1.1 and 1.2 describe the on-device scenario
+and recognition tasks. Sections 1.3--1.5 review compact architectures,
+model reduction, and multitask learning. Sections 1.6 and 1.7 define the
+research sequence and comparison criteria.
+
+The five target tasks are gender and age recognition, speech command
+recognition, acoustic scene recognition, and sound event recognition with
+temporal localisation. A smart speaker must accommodate these functions
+within limited memory and computational resources. Separate models duplicate
+feature extraction, whereas a multitask model shares an encoder while
+retaining task-specific outputs. For input $x$, shared encoder $E$, and
+decoder $D_t$, prediction is $\widehat y_t=D_t(E(x))$. More sharing reduces
+duplicated computation but can restrict the representations needed by
+individual tasks.
 The proposed Accuracy Reduction criterion evaluates the worst relative change from single-task reference quality:
 \begin{equation}
  \mathrm{AR}=100\min_{t\in\mathcal T}
  \left(q_t/q_t^{\mathrm{STL}}-1\right).
 \end{equation}
-Here all quality measures increase with improvement. AR is not an average: a gain on one task cannot compensate for the worst relative degradation on another. Comparisons consider both quality preservation at smaller size and higher quality at comparable size. Parameter count and MACs complement individual task metrics. Active weights after pruning are distinguished from dense tensor size and measured execution time.
+Here all quality measures increase with improvement. AR is not an average: a gain on one task cannot compensate for the worst relative degradation on another. The primary criterion is quality preservation at a smaller parameter count. Parameter count and MACs complement individual task metrics. Active weights after pruning are distinguished from dense tensor size and measured execution time.
 
-\textbf{Construction of a compact sound event detection model.}
+\textbf{Chapter 2} develops a construction method for a compact sound event
+recognition model and supports the first statement. Section 2.1 reviews
+existing approaches; Section 2.2 introduces the multi-head GRU decoder;
+Sections 2.3 and 2.4 report experiments and limitations.
+
+\textbf{Section 2.2} formulates the structural decomposition.
 A convolutional encoder produces frame-level representations and a GRU decoder models temporal dependencies. Multi-head GRU replaces a recurrent block of hidden width $H$ with $k$ parallel blocks of width $H/k$. Each head receives the input sequence. Concatenation preserves total output width:
 \begin{equation}
  h_n=\operatorname{concat}(h_n^{(1)},\ldots,h_n^{(k)}).
@@ -29,7 +52,7 @@ Only the quadratic recurrent term decreases by a factor of $k$. Encoder and outp
  \caption{Parallel compact GRU blocks with concatenated outputs}
 \end{figure}
 
-With the same convolutional encoder, the investigated single-head model has 5.0 million parameters, event-based $F_1=61.07\%$, and PSDS 0.4905. Its eight-head counterpart has 3.2 million parameters, $F_1=62.53\%$, and PSDS 0.4979. This reduces parameter count by 36\% while improving the measured quality. Equal-size comparisons demonstrate that this advantage is conditional.
+\textbf{Section 2.3} evaluates the decoder on DESED. With the same convolutional encoder, the investigated single-head model has 5.0 million parameters, event-based $F_1=61.07\%$, and PSDS 0.4905. Its eight-head counterpart has 3.2 million parameters, $F_1=62.53\%$, and PSDS 0.4979. This reduces parameter count by 36\% while improving the measured quality. Equal-size comparisons demonstrate that this advantage is conditional.
 
 \begin{table}[htbp]
  \centering\small
@@ -43,9 +66,18 @@ With the same convolutional encoder, the investigated single-head model has 5.0 
  \end{tabular}
 \end{table}
 
-The smallest configuration loses quality. Thus structural decomposition can improve parameter efficiency in some tested configurations, but reducing each head too far can limit representation capacity. Quality and size must be evaluated together.
+\textbf{Section 2.4 and the chapter conclusions} establish that the smallest configuration loses quality. Thus structural decomposition can improve parameter efficiency in some tested configurations, but reducing each head too far can limit representation capacity. Quality and size must be evaluated together.
 
-\textbf{Construction of a compact multitask architecture.}
+\textbf{Chapter 3} develops MTL-LTH and supports the second statement.
+Sections 3.1--3.3 review hierarchical multitask learning, the author's
+pairwise-synergy approach, and lottery-ticket pruning. Section 3.4 defines
+the two-stage construction method; Section 3.5 evaluates it on three tasks
+and separately examines shared-depth selection for five tasks; Section 3.6
+discusses limitations.
+
+\textbf{Section 3.4} restricts architecture selection to one shared depth,
+then reduces connections inside the selected shared and task-specific
+structure.
 MTL-LTH is first investigated for gender, age, and speech command recognition. It selects a shared depth from permitted layer boundaries, then prunes and fine-tunes the selected architecture. For shared depth $d$, the model and selection rule are
 \begin{equation}
  \widehat y_t=D_{t,d}(E_d(x)),\qquad
@@ -66,13 +98,31 @@ The retained trained weights are fine-tuned. This version does not require reset
  \caption{Pruning inside the selected shared and task-specific structure}
 \end{figure}
 
+\textbf{Section 3.5} evaluates gender and age recognition on Common Voice
+and speech command recognition on Google Speech Commands V2.
 Dense models with one through eight shared layers achieve AR values of $-4.7$, $-3.4$, $-1.4$, $-1.3$, $-2.1$, $-3.0$, $-3.0$, and $-7.0\%$. Four shared layers give a dense model of 63 thousand parameters. MTL-LTH reduces it to approximately 30 thousand active parameters at the same AR of $-1.3\%$. This preserves the quality of the selected dense model, rather than matching every single-task reference.
 
 At similar active size, LT4REC with four shared layers has 28.7 thousand parameters and AR $-9.3\%$, Prefix Sharing has 30.7 thousand and $-20.5\%$, and Large-to-Small has 30.5 thousand and $-6.5\%$. These results support selecting shared depth before pruning in the investigated setting. They do not establish a globally optimal hierarchy for all tasks.
 
-\textbf{Multitask training with incomplete cross-task annotations.}
+\textbf{Subsection 3.5.1} examines the shared-depth selection stage for
+GC, AC, SCR, ASC, and SED before pruning. For one, two, three, and four shared
+layers, parameter counts are 2.156, 2.140, 2.124, and 2.108 million, and AR
+values are $-8.28$, $-9.25$, $-10.16$, and $-8.80\%$. The corresponding MACs
+are 1013.65, 759.63, 696.13, and 664.38 million for a $1000\times64$ input,
+evaluating the common encoder once. The best reported AR and the lowest
+operation count belong to different configurations. Section 3.6 concludes
+that the appropriate shared depth depends on the task set.
+
+\textbf{Chapter 4} develops Cross Mean Teacher and supports the third
+statement. Sections 4.1--4.3 define the tasks, Mean Teacher, and baseline
+training strategies. Section 4.4 introduces cross-task alignment;
+Sections 4.5--4.7 evaluate the method and its limitations. Section 4.8
+combines it with the architectural methods of the preceding chapters.
+
+\textbf{Sections 4.1--4.3} motivate joint ASC and SED with separate annotations.
 The original training study combines SED and ASC. A scene dataset provides scene labels, and an event dataset provides event labels, but a recording normally lacks the other task's reference label. Standard multitask learning uses the available labelled output and shares encoder parameters. Cross Mean Teacher additionally trains the unlabelled output on the same recording by teacher--student alignment.
 
+\textbf{Section 4.4} defines the student, teacher, and cross-task objective.
 The teacher is updated from student parameters by an exponential moving average:
 \begin{equation}
  \overline\theta_s=\alpha\overline\theta_{s-1}+(1-\alpha)\theta_s.
@@ -92,6 +142,9 @@ The student uses reference annotations where available and teacher predictions f
  \caption{Teacher--student alignment for multitask training}
 \end{figure}
 
+\textbf{Section 4.5} evaluates the method on DCASE 2023 ASC and SED data
+using a compact model with 633.5 thousand parameters.
+
 \begin{table}[htbp]
  \centering\small
  \caption{Original joint ASC and SED results}
@@ -107,8 +160,11 @@ The student uses reference annotations where available and teacher predictions f
 
 In the alternating scheme, alignment improves ASC by 1.38 percentage points and SED by 0.91 points. The simultaneous scheme does not show the same benefit. In the additional GC, AC, SCR, and ASC comparison, gains for GC and SCR coexist with losses for AC and ASC; AR changes from $-4.33\%$ to $-6.35\%$. Individual improvements therefore do not establish improvement under the worst-task criterion.
 
-\textbf{Extension to five tasks and combination of approaches.}
-The five-task setting adds ASC and SED to GC, AC, and SCR. For one, two, three, and four shared layers, parameter counts are 2.156, 2.140, 2.124, and 2.108 million, and AR values are $-8.28$, $-9.25$, $-10.16$, and $-8.80\%$. The corresponding MACs are 1013.65, 759.63, 696.13, and 664.38 million for a $1000\times64$ input, evaluating the common encoder once. The best reported AR and the lowest operation count belong to different configurations.
+\textbf{Section 4.8} combines the shared structure examined in Chapter 3
+with Cross Mean Teacher, with multi-head GRU, and with both components.
+Subsection 4.8.1 defines the comparison; Subsections 4.8.2--4.8.4 report
+these combinations; Subsections 4.8.5 and 4.8.6 discuss the absence of a
+gain and the resulting system.
 
 \begin{table}[htbp]
  \centering\scriptsize
@@ -125,18 +181,31 @@ The five-task setting adds ASC and SED to GC, AC, and SCR. For one, two, three, 
 
 The investigated combination does not improve conventional MTL. All five individual metrics are lower. The multi-head variant also has a wider decoder and 2.187 million parameters versus 2.108 million, so the comparison is not a controlled isolation of head count at identical size. Limited effective capacity is a plausible explanation, but the experiments do not separate it from teacher reliability and dataset differences. Increasing model capacity is a reasonable future test that also changes memory and operation requirements.
 
-\subsection*{Main results}
+\subsection*{Conclusion}
 \begin{enumerate}
+ \item Chapter 1 establishes the problem formulation and comparison criteria: individual task metrics, Accuracy Reduction, parameter count, and MACs.
  \item A construction method based on GRU decomposition reduces the tested fixed-encoder SED model from 5.0 to 3.2 million parameters while increasing event $F_1$ from 61.07 to 62.53\%.
  \item An architecture construction method combines shared-depth selection with pruning and fine-tuning. For GC, AC, and SCR, AR remains $-1.3\%$ at 30 thousand active parameters instead of 63 thousand dense parameters.
  \item A training method reuses recordings without target-task reference annotations. With alternating updates, original ASC and SED quality increases from 40.92 to 42.30\% and from 39.05 to 39.96\%, respectively.
  \item A compact five-task model is constructed and evaluated. The investigated combination does not provide an additional quality benefit, defining an experimental limitation rather than invalidating the separate results.
 \end{enumerate}
-Future work includes capacity-controlled comparisons, selection of useful transfer directions, and measurements on target devices.
+The research objective is achieved in the investigated settings: parameter count
+is reduced while preserving the recognition quality of the corresponding
+baseline models. For MTL-LTH, the reference is the selected dense multitask
+model. For the three speech tasks, quality remains close to the single-task
+references, with a maximum relative reduction of 1.3\%. Pruning does not
+increase this reduction. In contrast, the five-task model has an AR of
+$-8.80\%$, indicating a substantial loss. Its reductions of 2.29\% in weight
+storage and 37.44\% in MACs are accompanied by a loss of recognition quality.
+Combining multi-head GRU and Cross Mean Teacher does not improve this
+trade-off in the investigated configuration.
+Future work includes capacity-controlled comparisons,
+selection of useful transfer directions, and measurements on target devices.
 
 \subsection*{Publications}
 \begin{enumerate}
  \item Surkov M.~K. Memory-Efficient Sound Event Detection using Multi-Head Gated Recurrent Unit // 37th FRUCT. 2025. P.~311--316.
  \item Surkov M.~K. Joint recognition of acoustic scenes and audio events using multitask learning of compact models [in Russian] // Scientific and Technical Journal of Information Technologies, Mechanics and Optics. 2024. Vol.~24, no.~5. P.~758--769.
+ \item Surkov M.~K. Hierarchical multitask learning of compact models based on task synergy analysis [in Russian] // Scientific and Technical Journal of Information Technologies, Mechanics and Optics. 2026. Vol.~26, no.~2. P.~306--314.
  \item Surkov M.~K. One Model--Three Tasks: Discovering a Shared Winning Ticket for Low-Complexity Audio Intelligence // ICASSP 2026. P.~15342--15346.
 \end{enumerate}

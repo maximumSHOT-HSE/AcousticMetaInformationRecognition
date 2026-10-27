@@ -2,7 +2,7 @@
 
 \thoroughnesseng{} Compact single-task architectures, shared encoders, teacher--student learning, hierarchical MTL, and pruning offer complementary tools. Their combination requires explicit control of model capacity, missing labels, and task interference. Improvements of individual components do not automatically imply an improvement of the full system.
 
-\aimeng{} is to develop methods for constructing and training compact multitask neural network models for audio metainformation recognition that reduce the number of parameters while preserving recognition accuracy or improve accuracy at a comparable parameter count.
+\aimeng{} is to improve the compactness of multitask neural network models for audio metainformation recognition by developing construction and training methods that reduce parameter count while preserving recognition accuracy.
 
 The research addresses the \taskseng:
 \begin{enumerate}
@@ -10,7 +10,6 @@ The research addresses the \taskseng:
 \item Develop a construction method for a compact SED model based on structural decomposition of its GRU decoder.
 \item Develop a method for constructing a compact multitask architecture with shared and specialised parameters.
 \item Develop a multitask training method for joint SED and ASC.
-\item Experimentally evaluate the proposed approaches and compare them with published alternatives.
 \end{enumerate}
 
 \methodseng{} The study uses convolutional and recurrent neural networks, exponential moving average teachers, cross-task consistency losses, architectural search over shared depth, and magnitude pruning with fine-tuning. Evaluation includes per-task quality, Accuracy Reduction, parameter counts, MACs, and controlled experimental conditions.
@@ -18,7 +17,7 @@ The research addresses the \taskseng:
 \defpositionseng
 \begin{enumerate}
 \item A method for constructing a compact neural network model for sound event recognition, based on decomposing one recurrent GRU decoder block into parallel blocks with smaller hidden states, reducing parameter count and computational complexity while preserving recognition accuracy.
-\item A method for constructing the architecture of a compact multitask neural network model for joint audio metainformation recognition, based on a restricted selection of the number of shared layers, pruning of the selected model, and fine-tuning.
+\item A method for constructing the architecture of a compact multitask neural network model for joint audio metainformation recognition: shared encoder depth is selected by a restricted search, after which connections are pruned and the model is fine-tuned within the fixed shared and task-specific structure.
 \item A multitask training method for joint recognition of sound events and acoustic scenes with incomplete cross-task reference annotations. For recordings labelled for one task but not the other, student predictions are aligned with predictions of a teacher whose parameters are updated by exponential moving average.
 \end{enumerate}
 
@@ -40,13 +39,11 @@ The research addresses the \taskseng:
 
 \begin{itemize}
     \item The 2026 IEEE International Conference on Acoustics, Speech, and Signal Processing (ICASSP) (04.05.2026 - 08.05.2026, Barcelona, Spain)
-    \item The 38th FRUCT Conference (05.11.2025 - 07.11.2025, Helsinki, Finland, online)
     \item The 37th FRUCT Conference (14.05.2025 - 16.05.2025, Helsinki, Finland, online)
-    \item XIV Congress of Young Scientists (07.04.2025 - 11.04.2025)
     \item 54th Scientific and Educational-Methodological Conference of ITMO University (27.01.2025 - 31.01.2025)
     \item 53rd Scientific and Educational-Methodological Conference of ITMO University (29.01.2024 - 02.02.2024)
 \end{itemize}
 
 \contributioneng. The independent contributions include problem formulation, development of the proposed methods and algorithms, software implementation, experimental evaluation, analysis of the results, and preparation of scientific publications.
 
-\publicationseng. The main results on the dissertation topic are presented in 4 publications~\cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one}. All four publications are indexed in the Scopus database.
+\publicationseng. The main results on the dissertation topic are presented in four Scopus-indexed publications~\cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one}.
