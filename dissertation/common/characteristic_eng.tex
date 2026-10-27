@@ -53,9 +53,8 @@ share of its parameters and computation. Sound event recognition models,
 in particular, use recurrent decoders. Analysis of SED solutions shows that
 after replacing a large encoder with a compact convolutional neural network
 (CNN), a substantial share of parameters can belong to the recurrent neural
-network (RNN) decoder. The investigated decoder uses gated recurrent units
-(GRUs), making its structural modification a natural first step towards
-a compact audio analysis system.
+network (RNN) decoder. Reducing recurrent decoder complexity is therefore
+one of the steps towards a compact audio analysis system.
 
 SED is chosen as the first task for two reasons. It is a major audio analysis
 task that provides information about events around the user. Its recurrent
@@ -63,7 +62,7 @@ decoder is also resource-intensive, so reducing decoder complexity directly
 supports construction of a compact model.
 
 The first stage therefore reduces the parameter count and computational
-complexity of the GRU decoder while preserving SED recognition quality.
+complexity of the recurrent decoder while preserving SED recognition quality.
 The result provides a basis for subsequently combining several tasks
 within one model.
 
@@ -103,9 +102,14 @@ and establishes the division between shared and specialised parameters.
 After establishing principles for a compact multitask architecture, the next
 question is how to use separate datasets annotated primarily for their original
 tasks. SED and ASC form the initial setting. They describe sound events and
-overall acoustic context, respectively. Standardised tasks of the international
-Detection and Classification of Acoustic Scenes and Events (DCASE) challenge
-allow training strategies to be compared reproducibly.
+overall acoustic context, respectively. The study uses standard tasks of the
+international Detection and Classification of Acoustic Scenes and Events
+(DCASE) challenge. ASC requires assigning an audio clip to one of the predefined
+acoustic scenes, such as a street, park, or transport setting. SED requires
+recognising sound events and determining the onset and offset of each,
+including overlapping events. The organisers specify datasets, classes,
+training and evaluation splits, and metrics, enabling reproducible comparison
+of training strategies.
 
 A recording from an SED dataset generally has no reference ASC annotation,
 and vice versa. Simply combining the datasets therefore does not use all
@@ -127,7 +131,8 @@ multiply--accumulate operations (MACs) are also considered. The effectiveness of
 application is evaluated separately from the results of each approach.
 
 The research follows a sequence of related steps towards the target system.
-It first develops a compact SED model with a multi-head GRU decoder.
+It first develops a compact SED model with a multi-head decoder based on
+gated recurrent units (GRUs).
 MTL-LTH is then proposed for gender, age, and speech command recognition:
 shared encoder depth is selected, after which the network is pruned and
 fine-tuned. Shared-depth selection is also investigated for five tasks.
@@ -190,8 +195,9 @@ Achieving this objective requires the \taskseng:
 distillation, structural neural network decomposition, and sparse learning.
 Experiments use public audio datasets and task-appropriate metrics.
 
-Compactness is assessed by parameter count, which characterises weight
-storage, and MACs, which describe computation for a fixed input.
+The following indicators are used to assess compactness: trainable parameter
+count, which characterises weight storage, and MACs, which describe
+computation for a fixed input.
 Effectiveness is evaluated by comparing prediction quality against
 modern baseline and specialised models.
 
@@ -203,9 +209,9 @@ modern baseline and specialised models.
  parameter count and computational complexity while preserving recognition
  accuracy.
  \item A method for constructing the architecture of a compact multitask
- neural network for joint audio metainformation recognition, in which
- shared encoder depth is selected by a restricted search, followed by
- connection pruning and fine-tuning within the fixed shared and specialised
+ neural network for joint audio metainformation recognition, based on a
+ restricted search over shared encoder depth, followed by weight-matrix
+ pruning and fine-tuning within the fixed shared and specialised
  branch structure.
  \item A multitask training method for a compact neural network jointly
  recognising sound events and acoustic scenes with incomplete cross-task
@@ -273,6 +279,7 @@ images, speech, biomedical data, and other specialised data types."
 \begin{itemize}
  \item The 2026 IEEE International Conference on Acoustics, Speech, and Signal
  Processing (ICASSP), 4--8 May 2026, Barcelona, Spain.
+ \item The 38th FRUCT Conference, 5--7 November 2025, Helsinki, Finland, online.
  \item The 37th FRUCT Conference, 14--16 May 2025, Helsinki, Finland, online.
  \item The 54th Scientific and Educational-Methodological Conference
  of ITMO University, 27--31 January 2025.
@@ -285,6 +292,6 @@ developed the proposed methods, implemented the software, conducted
 computational experiments, analysed the results, and prepared the scientific
 publications arising from the research.
 
-\publicationseng. The main results are presented in four Scopus-indexed
-publications by the author
-\cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one}.
+\publicationseng. The main results are presented in five publications by the
+author, four of which are indexed in Scopus
+\cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one,surkov2025synergistic}.
