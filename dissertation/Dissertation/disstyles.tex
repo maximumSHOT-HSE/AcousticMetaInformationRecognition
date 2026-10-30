@@ -156,9 +156,13 @@
 %% Упрощённые настройки шаблона диссертации: нумерация формул, таблиц, рисунков
 \ifthenelse{\equal{\thecontnumeq}{1}}{%
     \counterwithout{equation}{chapter} % Убираем связанность номера формулы с номером главы/раздела
+}{%
+    \renewcommand{\theequation}{\thechapter.\arabic{equation}}
 }
 \ifthenelse{\equal{\thecontnumfig}{1}}{%
     \counterwithout{figure}{chapter}   % Убираем связанность номера рисунка с номером главы/раздела
+}{%
+    \renewcommand{\thefigure}{\thechapter.\arabic{figure}}
 }
 \ifthenelse{\equal{\thecontnumtab}{1}}{%
     \counterwithout{table}{chapter}    % Убираем связанность номера таблицы с номером главы/раздела

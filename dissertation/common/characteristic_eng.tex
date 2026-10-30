@@ -33,8 +33,10 @@ therefore arises between providing multiple audio analysis functions and the
 limited resources of the end device.
 
 \textbf{The proposed solution} is to perform all the considered tasks on the
-device using one compact multitask neural network. In multi-task learning
-(MTL), several tasks share part of a model's parameters. A typical architecture
+device using one compact multitask neural network. Multi-task learning
+(MTL) trains one model to solve several related tasks
+simultaneously~\cite{caruana1997multitask}. These tasks share some of the
+model's parameters. A typical architecture
 contains a shared encoder that represents the input audio and specialised
 decoders for individual tasks
 \cite{liu2019end,ma2018modeling,misra2016cross,ruder2019latent}.
@@ -133,7 +135,9 @@ application is evaluated separately from the results of each approach.
 The research follows a sequence of related steps towards the target system.
 It first develops a compact SED model with a multi-head decoder based on
 gated recurrent units (GRUs).
-MTL-LTH is then proposed for gender, age, and speech command recognition:
+The MTL-LTH architecture construction method is then proposed. Its name
+combines Multi-Task Learning and the Lottery Ticket Hypothesis.
+It is first evaluated for gender, age, and speech command recognition:
 shared encoder depth is selected, after which the network is pruned and
 fine-tuned. Shared-depth selection is also investigated for five tasks.
 Following the architectural methods, Cross Mean Teacher is proposed and
@@ -189,6 +193,7 @@ Achieving this objective requires the \taskseng:
  neural network based on shared-depth selection, pruning, and fine-tuning.
  \item Develop a training method for a compact multitask model jointly
  recognising sound events and acoustic scenes.
+ \item Conduct experimental studies of the proposed methods.
 \end{enumerate}
 
 \methodseng{} The research uses deep learning, multitask learning, knowledge
@@ -196,8 +201,10 @@ distillation, structural neural network decomposition, and sparse learning.
 Experiments use public audio datasets and task-appropriate metrics.
 
 The following indicators are used to assess compactness: trainable parameter
-count, which characterises weight storage, and MACs, which describe
-computation for a fixed input.
+count and memory required to store model weights. Computational complexity is
+also measured by the number of multiply--accumulate operations (MACs) required
+to process one recording. Within each comparison, recordings have the same
+duration and spectral representation settings.
 Effectiveness is evaluated by comparing prediction quality against
 modern baseline and specialised models.
 
@@ -295,3 +302,5 @@ publications arising from the research.
 \publicationseng. The main results are presented in five publications by the
 author, four of which are indexed in Scopus
 \cite{surkov2025memory,сурков2024совместное,сурков2026иерархическое,surkov2026one,surkov2025synergistic}.
+Publication~\cite{surkov2025synergistic} appears in Issue 2 (Works in Progress)
+of the 38th FRUCT proceedings and is listed under other publications.

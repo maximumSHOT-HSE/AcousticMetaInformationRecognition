@@ -118,40 +118,48 @@ can benefit several tasks, while deeper representations may require
 specialisation. This relationship is investigated experimentally without
 assuming a known task hierarchy.
 
-The proposed Accuracy Reduction criterion compares multitask models:
+The thesis introduces Accuracy Reduction (AR) to compare multitask models.
+The indicator is also used in~\cite{surkov2026one}:
 \begin{equation}
  \mathrm{AR}=100\min_{t\in\mathcal T}
  \left(\frac{q_t}{q_t^{\mathrm{STL}}}-1\right).
  \label{eq:eng_ref_ar}
 \end{equation}
-Here $q_t$ is the multitask metric and $q_t^{\mathrm{STL}}$ the corresponding
-single-task reference metric. All metrics increase with better quality.
-AR measures the worst relative change across tasks. It is not an average:
-improvements of several outputs do not compensate for the worst relative
-degradation. A higher AR is a better outcome under this criterion.
+Here $\mathcal T$ is the set of jointly learned tasks, $q_t$ is the
+recognition metric for task $t$ of the multitask model, and
+$q_t^{\mathrm{STL}}>0$ is the same metric for a separate model trained
+only on task $t$. Both values use the same evaluation rules and recordings;
+larger values mean better recognition.
 
-The primary criterion is parameter reduction with preserved quality. Dense
-models are described by their full parameter counts; sparse models also report
-active weights. Fewer active weights do not directly imply smaller dense
-tensors, smaller model files, or faster execution on arbitrary hardware.
-MACs describe theoretical computation for a fixed input rather than measured
-execution speed.
+AR expresses the smallest relative metric change across tasks as a percentage.
+A negative value means at least one metric is below the corresponding
+single-task result; a positive value means all metrics exceed those results.
+A larger AR is therefore preferable. The definition directly gives
+\begin{equation}
+ \min_{t\in\mathcal T}\frac{q_t}{q_t^{\mathrm{STL}}}
+ =1+\frac{\mathrm{AR}}{100}.
+ \label{eq:eng_ref_ar_ratio}
+\end{equation}
+For example, at AR $=-1.3\%$, every multitask metric is at least 98.7\%
+of the corresponding separate model's result.
+AR describes relative changes; the original accuracy and $F_1$ values
+are reported in the experimental tables.
+
+The primary criterion is reducing parameter count while preserving recognition
+accuracy. Dense models are described by their full parameter counts; after
+pruning, the number of nonzero (active) weights is reported separately.
+Architectural reduction decreases matrix dimensions and stored coefficients.
+Unstructured pruning replaces coefficients with zeros; memory savings depend
+on sparse-matrix storage. Active-weight counts and model storage requirements
+are therefore considered separately.
+
+The number of multiply--accumulate operations (MACs) is computed for one
+recording. Compared models use recordings of the same duration and the same
+spectral representation settings. A multitask model executes the shared
+encoder once and then evaluates all specialised branches.
 
 The conclusions of Chapter 1 motivate successive investigation of the recurrent
 decoder, multitask architecture, and training with separate task annotations.
-
-AR must be distinguished from a change in percentage points. An AR of
-$-1.3\%$ means the worst-performing task has a quality ratio of 0.987 relative
-to its single-task reference. It does not mean all metrics decrease by
-1.3 percentage points. An AR of $-8.80\%$ corresponds to a ratio of 0.912.
-The definition allows tasks with different reference quality levels to be
-compared but does not remove the need to inspect each output.
-
-Architectural reduction must also be distinguished from pruning. Architectural
-reduction changes transformation dimensions and stored parameter counts.
-Pruning makes some coefficients zero; memory savings then require an appropriate
-sparse representation. Active connections therefore measure the parameter
-efficiency of a subnetwork rather than the size of every software implementation.
 
 \textbf{Chapter 2} develops a compact sound event recognition model with a
 multi-head GRU decoder and supports the first statement. Section 2.1 reviews
@@ -189,8 +197,8 @@ the reset and update gates define
        +r_n\odot(W_{hn}h_{n-1}+b_{hn})),\\
  h_n&=(1-z_n)\odot\widetilde h_n+z_n\odot h_{n-1}.
 \end{align}
-Here $\sigma$ is the sigmoid function and $\odot$ denotes elementwise
-multiplication. Input matrices contain $3DH$ weights and recurrent matrices
+Here $\sigma$ is the sigmoid function, $\tanh$ is the hyperbolic tangent,
+and $\odot$ denotes elementwise multiplication. Input matrices contain $3DH$ weights and recurrent matrices
 $3H^2$. The latter quadratic dependence makes a large recurrent block
 memory-intensive.
 
@@ -227,7 +235,16 @@ each head becomes too small.
  \label{fig:eng_ref_mhgru}
 \end{figure}
 
-With two bias sets per gate, parameter counts for one layer and direction are
+In the GRU equations, $x_n\in\mathbb R^D$ is the input feature vector
+at step $n$, and $h_{n-1},h_n\in\mathbb R^H$ are the previous and updated
+hidden states. The vectors $r_n,z_n\in\mathbb R^H$ are the reset and update
+gates, while $\widetilde h_n$ is the candidate state.
+Matrices $W_{ir},W_{iz},W_{in}\in\mathbb R^{H\times D}$ transform the input;
+$W_{hr},W_{hz},W_{hn}\in\mathbb R^{H\times H}$ transform the previous state.
+The six vectors $b_{ir},b_{iz},b_{in},b_{hr},b_{hz},b_{hn}$ are additive
+bias parameters of width $H$, distinct from the concept of inductive bias.
+Including these vectors, $P_1$ is the original block's parameter count
+and $P_k$ the total for $k$ parallel blocks, for one layer and direction:
 \begin{align}
  P_1&=3DH+3H^2+6H,\\
  P_k&=k\left(3D\frac Hk+3\left(\frac Hk\right)^2
@@ -235,32 +252,28 @@ With two bias sets per gate, parameter counts for one layer and direction are
       =3DH+\frac{3H^2}{k}+6H.
  \label{eq:eng_ref_gru_params}
 \end{align}
-Only the quadratic recurrent term decreases by a factor of $k$. Input
-projections and the total number of biases retain their size. The full model
-does not shrink by $k$: the encoder, output layers, and other components also
-contain parameters. Additional directions and layers require separate
-accounting with their actual input widths.
 
-The expression explains the role of the relationship between $D$ and $H$.
+The parameter-count formula explains the role of the relationship between $D$ and $H$.
 If hidden-state transformations account for a large share, reducing $3H^2$
-produces substantial savings. If input projections or the encoder dominate,
+substantially reduces decoder parameter count. If input projections or the encoder dominate,
 head count affects a smaller part of the model. Increasing $k$ also reduces
 each head's state without reducing $3DH$. Head count must therefore be chosen
 by quality and size together, rather than by further divisibility alone.
 
-Excluding elementwise nonlinearities, the leading MAC count per time step and
-direction is $3DH+3H^2/k$. For $N$ steps it is multiplied by $N$. Practical
-efficiency also depends on the implementation of the smaller parallel blocks.
-Compactness conclusions are based on transformation structure and measured
-parameter counts, without assuming proportional execution speedups.
+Excluding elementwise nonlinearities, matrix transformations require
+$3DH+3H^2/k$ MACs per time step, layer, and direction.
+A sequence of $N$ steps requires $N(3DH+3H^2/k)$ such operations.
+Decomposition therefore reduces the parameter and operation counts
+of recurrent transformations.
 
-\textbf{Section 2.3} presents two complementary comparisons. The first holds
-the convolutional encoder fixed and changes the recurrent decoder. The second
-compares similar total sizes to test whether multi-head structure uses
-parameters more effectively. SED is evaluated by event-based $F_1$ and PSDS,
-which describe different prediction properties and are reported together.
+\textbf{Section 2.3} presents two comparisons. The first holds the
+convolutional encoder fixed and changes the recurrent decoder. The second
+compares models with similar total parameter counts to evaluate the effect
+of recurrent connection structure on recognition accuracy.
+SED uses event-based $F_1$ and PSDS, assessing event agreement with reference
+annotations and recognition across decision thresholds, respectively.
 
-Experiments use DESED, containing temporally annotated, weakly labelled,
+Experiments use DESED~\cite{Turpault2019_DCASE}, containing temporally annotated, weakly labelled,
 unlabelled, and synthetic recordings. Data preparation and evaluation remain
 consistent between decoders so that quality differences can be related
 to recurrent structure.
@@ -317,11 +330,10 @@ separately in Table~\ref{tab:eng_ref_sed_fixed}.
  \label{tab:eng_ref_sed_fixed}
 \end{table}
 
-The model shrinks from 5.0 to 3.2 million parameters, a 36\% reduction,
-while $F_1$ increases by 1.46 percentage points. This confirms that the
-investigated decoder can be reduced without losing event recognition quality.
-The finding applies to the selected architecture and does not mean that
-increasing head count always improves quality.
+With the encoder fixed, model parameter count decreases from 5.0 to
+3.2 million, a reduction of 36\%. At the same time, $F_1$ increases
+from 61.07 to 62.53\% and PSDS from 0.4905 to 0.4979.
+This demonstrates decoder reduction with improved sound event recognition.
 
 \begin{table}[htbp]
  \centering\small
@@ -359,20 +371,22 @@ Table~\ref{tab:eng_ref_sed_beats} excludes BEATs itself. The sizes do not
 describe the full autonomous system needed to compute the auxiliary features.
 Event $F_1$ decreases as head count increases, whereas PSDS initially rises
 with two heads. The additional representation therefore changes the
-relationship between decoder compactness and quality; the result without
-BEATs does not transfer automatically.
+relationship between decoder compactness and recognition accuracy.
+Configurations with and without BEATs are therefore evaluated separately.
 
-The comparable-size comparison asks whether simply narrowing a single-head
-network produces the same result. At 1.9 million parameters, multi-head GRU
-raises $F_1$ by 0.45 percentage points; at 3.2 million, by 1.02 points.
-At 1.1 million it loses 1.49 points. Parameter count alone therefore does
-not explain the advantage: connectivity and individual hidden-state width
-also matter.
+Comparing equal parameter counts tests whether reducing a single-head
+network's hidden-state width gives the same accuracy.
+At 1.9 million parameters, eight heads achieve $F_1=60.39\%$ against
+59.94\% for one head; at 3.2 million, they achieve 62.53\%
+against 61.51\%. At 1.1 million, eight heads achieve 58.84\%
+against 60.33\% for one head. Recognition accuracy therefore depends
+on both parameter count and recurrent connection structure.
 
 \textbf{Section 2.4 and the conclusions of Chapter 2} identify the limitations.
 Multi-head GRU improves $F_1$ at 1.9 and 3.2 million parameters but loses
 at 1.1 million. If each state becomes too small, restricting recurrence
-can reduce decoder expressiveness. The method reduces parameters without
+can limit the decoder's ability to model temporal dependencies
+between sound-event features. The method reduces parameters without
 accuracy loss in confirmed configurations, but does not guarantee an
 advantage at every model size.
 
@@ -393,50 +407,49 @@ coincide with age-related ones. Sharing all deep transformations therefore
 introduces constraints absent from independent networks.
 
 Hierarchical architectures allow tasks to branch at different levels.
-Some tasks continue through shared blocks while others specialise earlier.
-This family is potentially more flexible than one shared depth, but requires
-selecting both depth and task groups. In compact networks, an inappropriate
-division can leave insufficient decoder capacity or force heterogeneous
-tasks to share the same deep features.
+Unlike an architecture with one separation boundary for all tasks, they let
+different task groups share different numbers of layers. Constructing such
+a network requires choosing both branching depths and task groups.
+In compact networks, an inappropriate division can leave too few parameters
+for a decoder or force heterogeneous tasks to share the same deep features.
 
-\textbf{Section 3.2} examines the author's published alternative based on
+\textbf{Section 3.2} examines the author's alternative method based on
 pairwise task synergy~\cite{сурков2026иерархическое}. Shared depth is evaluated
-for every task pair, after which the resulting weighted graph is used to
-recursively construct a tree of specialised branches. For GC, AC, and SCR,
-it yields 38.8 thousand parameters and AR $-1.2\%$. Multiple branching
-points are allowed, but approximately $\binom{T}{2}|\mathcal D|$ pairwise
-experiments are needed. MTL-LTH restricts the search to one shared depth
-and subsequent pruning, reaching approximately 30 thousand active parameters
-at a similar AR of $-1.3\%$. The pairwise method is thus a viable alternative
-related to the second statement, but requires more architecture comparisons
-and retains more counted parameters in this setting. This does not imply
-a measured advantage in execution speed or dense file size.
+for every task pair, after which a weighted graph is used to construct a tree
+of specialised branches. For GC, AC, and SCR, it yields 38.8 thousand parameters
+and AR $=-1.2\%$. It allows multiple branching points but requires approximately
+$\binom{T}{2}|\mathcal D|$ pairwise experiments, where $T$ is the number of
+tasks and $|\mathcal D|$ is the number of considered shared depths.
+MTL-LTH considers one shared depth followed by pruning and reaches
+30 thousand active parameters at AR $=-1.3\%$.
+It requires fewer architecture comparisons and produces a subnetwork
+with fewer active parameters in this experiment.
 
-In pairwise synergy analysis, shared depth describes how far two tasks can
-share representations. Single-task references are established first; the
-largest shared depth that does not exceed the permitted quality reduction
-is then identified. This provides a reproducible basis for grouping tasks
-instead of relying only on their semantic similarity.
+Pairwise synergy analysis first trains a separate model for every task
+and measures its recognition accuracy. For each task pair, the largest number
+of shared layers is selected such that relative accuracy loss against the
+separate models remains below a specified threshold. These depths determine
+the task groups and branching levels of the final architecture.
 
-Favourable interaction between two tasks need not remain favourable after a
-third is added. A pairwise graph captures some interactions but does not fully
-characterise group training through shared parameters. The constructed tree
-therefore requires separate evaluation. Its three-task AR of $-1.2\%$ is close
-to MTL-LTH, but it contains 38.8 thousand parameters versus 30 thousand active
-weights. A more elaborate tree is a workable alternative, yet is not needed
-in this setting to obtain comparable quality with fewer active connections.
+Improved accuracy when two tasks are trained together does not guarantee
+the same result after a third task is added. The architecture constructed
+from pairwise measurements is therefore evaluated on the complete task set.
+For GC, AC, and SCR, its AR is $-1.2\%$ with 38.8 thousand parameters.
+MTL-LTH reaches AR $=-1.3\%$ with 30 thousand active parameters.
+Comparable recognition accuracy is obtained with fewer active parameters
+without constructing multiple branching points.
 
 \textbf{Section 3.3} analyses compression based on the lottery ticket
 hypothesis. These methods identify sparse subnetworks but do not themselves
 specify the levels at which task parameters should be shared or specialised.
 
-The lottery ticket hypothesis links network quality to smaller subnetworks
-within it. In the classical formulation, initial weight values matter
-alongside retained connections. This study uses fine-tuning of trained weights:
-a dense multitask model is trained, some connections are removed, and the
-remaining parameters adapt to the new structure. Results therefore concern
-architecture selection, pruning, and fine-tuning together, rather than a test
-of the classical hypothesis about a particular random initialisation.
+According to the lottery ticket hypothesis~\cite{frankle2018lottery},
+a randomly initialised dense network contains a sparse subnetwork that,
+when trained with the original values of its retained weights, can reach
+accuracy comparable to the complete network. The method considered here
+uses fine-tuning: a dense multitask model is trained, some connections are
+removed, and retained weights are fine-tuned without resetting them
+to their random initial values.
 
 The location of pruning matters in a multitask network. Removing connections
 from a shared deep layer does not create independent parameter copies.
@@ -446,7 +459,8 @@ This distinction motivates the two stages of MTL-LTH.
 
 \textbf{Section 3.4} proposes MTL-LTH, combining a restricted shared-depth
 search with pruning and fine-tuning of the retained trained parameters.
-Subsection 3.4.1 motivates the restricted search, Subsection 3.4.2 describes
+Subsection 3.4.1 motivates selecting from architectures with one common
+task-separation boundary, Subsection 3.4.2 describes
 both stages, and Subsection 3.4.3 identifies which connections pruning changes.
 
 Let the encoder have $L$ sequential layers and $d$ shared layers.
@@ -457,13 +471,17 @@ The first $d$ layers form $E_d$, with the remainder in branches $D_{t,d}$:
                   \mathrm{AR}_{\mathrm{val}}(\theta_d).
  \label{eq:eng_ref_depth}
 \end{equation}
-Here $\mathcal D$ contains permitted layer boundaries, and selection uses
-validation AR. Final quality is evaluated separately. If every sequential
-boundary is permitted, the number of structural candidates is linear in $L$.
-This is a restricted single-depth family rather than an enumeration of all
-possible task trees.
+Here $x$ is the audio representation, $\widehat y_t$ is the prediction
+for task $t$, $E_d$ contains the first $d$ shared layers, and $D_{t,d}$
+contains the remaining encoder layers and the task decoder.
+The vector $\theta_d$ contains the trained parameters of the model
+at depth $d$, and $\mathcal D\subseteq\{1,\ldots,L\}$ is the set of
+considered depths. The indicator $\mathrm{AR}_{\mathrm{val}}$ uses
+the validation set, and $d^*$ is the selected depth.
+Testing every value from 1 through $L$ requires training $L$ architectures.
 
-A shallow shared part duplicates many transformations in specialised branches.
+Reducing the number of shared layers duplicates more transformations
+in specialised branches.
 This increases parameters but allows independent deep features for each task.
 Greater shared depth reduces duplication while restricting specialisation.
 Thus $d$ determines both task interaction and the distribution of shared
@@ -490,11 +508,13 @@ After depth selection, an active-weight mask is formed:
  P_{\mathrm{active}}=\sum_\ell m_\ell.
  \label{eq:eng_ref_mask}
 \end{equation}
-Fine-tuning starts from retained trained dense weights. Pruning changes
-connections inside the chosen structure and cannot reconnect separated branches
-as a shared deep layer. Architecture restriction and connection selection
-therefore serve different purposes: first define where parameters may be
-shared, then reduce active weights within that structure.
+Here $\theta_{\mathrm{dense}}$ contains the selected dense model's weights,
+$m$ is a binary mask of the same shape, $\ell$ indexes parameters,
+$\theta_{\mathrm{sparse}}$ contains the pruned weights, and
+$P_{\mathrm{active}}$ counts retained parameters.
+Fine-tuning starts from the trained dense weights.
+Shared-depth selection determines which parameters all tasks use,
+while pruning removes connections within this architecture.
 
 \begin{figure}[htbp]
  \centering
@@ -503,12 +523,11 @@ shared, then reduce active weights within that structure.
  \label{fig:eng_ref_prune}
 \end{figure}
 
-The connection with the lottery ticket hypothesis is the search for a viable
-sparse subnetwork within a larger model. Retained weights are fine-tuned,
-without requiring a reset to their initial values. The method neither
-guarantees a globally optimal hierarchy nor proves multiple branching points
-unnecessary in general. Its result concerns the effectiveness of the
-investigated restricted family on the selected tasks.
+The connection with the lottery ticket hypothesis is the identification
+of a sparse subnetwork within a dense model. Retained weights are fine-tuned
+after pruning. Experimental evaluation determines whether depth selection
+followed by pruning can reduce active parameter count while preserving
+recognition accuracy.
 
 Magnitude-based masking retains coefficients with the largest absolute values
 among the parameters considered. Once the mask is fixed, removed connections
@@ -517,11 +536,9 @@ Fine-tuning matters because the role of a coefficient depends on other
 connections; its pre-pruning magnitude does not fully determine subnetwork
 behaviour after neighbouring weights are removed.
 
-Pruning refines structure at the coefficient level and need not remove whole
-neurons or channels. Active-weight count is therefore distinguished from dense
-tensor dimensions. A subnetwork with 30 thousand nonzero weights need not run
-as fast as a dense network containing 30 thousand parameters. The experiments
-establish parameter efficiency of the identified subnetwork.
+Pruning operates on individual weight coefficients. Retained-coefficient
+count describes the identified subnetwork. Its memory requirements and
+execution time also depend on sparse-matrix implementation.
 
 \textbf{Section 3.5} evaluates joint gender, age, and speech command recognition.
 Dense shared-depth variants are compared first, followed by pruning results
@@ -529,7 +546,8 @@ at similar active-weight counts.
 
 GC and AC use Mozilla Common Voice, while SCR uses Google Speech Commands V2.
 The encoder has eight sequential layers, with one through eight shared layers.
-Single-task references are models evaluated in the corresponding setting.
+The comparison uses separate GC, AC, and SCR models trained on their
+respective datasets and evaluated under the same rules.
 
 \begin{table}[htbp]
  \centering\small
@@ -552,9 +570,9 @@ Single-task references are models evaluated in the corresponding setting.
 
 All sparse MTL-LTH models in this comparison contain approximately 30 thousand
 active parameters. Four shared layers yield 63 thousand dense parameters
-and AR $-1.3\%$. After pruning to 30 thousand active weights, AR is preserved.
+and AR $=-1.3\%$. After pruning to 30 thousand active weights, AR is preserved.
 The selected architecture thus loses more than half its active weights
-without worsening AR. Sharing all eight layers is substantially less effective.
+without worsening AR.
 
 \begin{figure}[htbp]
  \centering
@@ -563,12 +581,12 @@ without worsening AR. Sharing all eight layers is substantially less effective.
  \label{fig:eng_ref_ar_curve}
 \end{figure}
 
-Alternative sparse models are compared at similar active sizes. Four-layer
-MTL-LTH has 30 thousand parameters and AR $-1.3\%$; LT4REC at the same depth
-has 28.7 thousand and $-9.3\%$, Prefix Sharing has 30.7 thousand and $-20.5\%$,
-and Large-to-Small has 30.5 thousand and $-6.5\%$. These results support
-shared-depth selection before pruning in this setting, without implying
-the same advantage on other task sets.
+Alternative sparse models are compared at similar active parameter counts.
+Four-layer MTL-LTH has 30 thousand active parameters and AR $=-1.3\%$;
+LT4REC at the same depth has 28.7 thousand active parameters and AR $=-9.3\%$;
+Prefix Sharing has 30.7 thousand active parameters and AR $=-20.5\%$;
+Large-to-Small has 30.5 thousand active parameters and AR $=-6.5\%$.
+Selecting shared depth before pruning achieves the highest AR in this comparison.
 
 \begin{table}[htbp]
  \centering\small
@@ -588,24 +606,21 @@ the same advantage on other task sets.
 
 Table~\ref{tab:eng_ref_sparse_comparison} reports active parameters.
 Large-to-Small starts from 720 thousand parameters; the eight-layer LT4REC
-entry is the variant with AR $-9.0\%$. A similarly sized sparse subnetwork
+entry is the variant with AR $=-9.0\%$. A similarly sized sparse subnetwork
 alone does not ensure the MTL-LTH result. Selected four- and five-layer
-variants both reach AR $-1.3\%$ after pruning, despite different dense
-predecessor quality.
+variants both reach AR $=-1.3\%$ after pruning, despite different dense
+model AR values before pruning.
 
 The dense models provide another finding. One shared layer retains many
-specialised parameters but reaches AR $-4.7\%$; four shared layers yield
-$-1.3\%$ at a smaller size. More total weights alone therefore do not
+specialised parameters but reaches AR $=-4.7\%$; four shared layers yield
+AR $=-1.3\%$ with fewer parameters. More total weights alone therefore do not
 compensate for an inappropriate parameter distribution. Sharing all eight
 layers reduces AR to $-7.0\%$. Intermediate feature sharing is most favourable
 within this model family.
 
-Reducing 63 thousand dense parameters to 30 thousand active weights removes
-approximately 52\%. Preserved AR means pruning does not increase the worst
-relative gap from single-task references. This differs from achieving a
-small size by substantially degrading one task. The conclusion is limited
-to the speech tasks and models studied and does not establish a universally
-best shared depth.
+Reducing 63 thousand dense parameters to 30 thousand active weights
+removes approximately 52\%. AR remains $-1.3\%$: pruning does not increase
+the largest relative metric reduction against separate GC, AC, and SCR models.
 
 \textbf{Subsection 3.5.1} separately tests the first stage of MTL-LTH:
 shared-depth selection for GC, AC, SCR, ASC, and SED. Dense models before
@@ -632,26 +647,26 @@ slightly worse AR. The three-task finding therefore does not predetermine
 the appropriate depth after adding scenes and events.
 
 The five-task model combines speaker and command information with acoustic
-scenes and event timing. One shared layer retains more specialised
-transformations, potentially reducing deep-feature interference but duplicating
-computation. Four shared layers use 0.048 million fewer parameters and
-reduce MACs from 1013.65 to 664.38 million. Operation count changes far more
-than parameter count because convolutional weights are reused along time
-and frequency axes.
+scenes and event timing. With one shared layer, more layers are computed
+independently for each task, increasing independent parameters and duplicating
+feature processing. Four shared layers use 0.048 million fewer parameters
+and reduce MACs from 1013.65 to 664.38 million.
+The relative difference in operation count exceeds that in parameter count
+because convolutional weights are reused along time and frequency axes.
 
-The highest AR of $-8.28\%$ does not imply that one shared layer improves
-every output. Depth changes redistribute quality, so architectural selection
-depends on the overall criterion. All tested depths retain a substantial
-gap from single-task references. The first stage alleviates some structural
-conflicts but does not reproduce the near-preserved quality of the three
-speech tasks.
+The highest AR, $-8.28\%$, is obtained with one shared layer.
+This model maximises the overall criterion but not every recognition metric:
+GC accuracy is higher with four shared layers, while SCR accuracy is higher
+with two. Architecture selection therefore considers both AR and individual
+metrics. Unlike GC, AC, and SCR at AR $=-1.3\%$, every tested five-task
+configuration has at least one metric with a relative reduction of 8.28\%
+or more against the corresponding separate model.
 
-\textbf{Section 3.6 and the conclusions of Chapter 3} show that depth selection
-and pruning address successive problems: restricting where parameters are
-shared and then reducing connections. For GC, AC, and SCR, the selected dense
-quality is preserved with less than half the active parameters. Depth must
-be reselected when tasks change. Dense five-task results concern the first
-stage and do not replace evaluation of complete MTL-LTH.
+\textbf{Section 3.6 and the conclusions of Chapter 3} summarise shared-depth
+selection followed by pruning. For GC, AC, and SCR, active parameter count
+is more than halved while preserving AR.
+Five-task experiments determine how shared depth affects models before
+pruning. Shared depth is reselected when the task set changes.
 
 \textbf{Chapter 4} develops Cross Mean Teacher for compact multitask training
 with incomplete cross-task reference annotations and supports the third
@@ -667,43 +682,47 @@ Acoustic relatedness does not imply identical annotations. The ASC dataset
 provides scene labels and the SED dataset event labels; a recording generally
 lacks a reference answer for the other task.
 
-Incomplete cross-task annotation differs from a shortage of examples within
-one dataset. A scene recording can be fully annotated for ASC while lacking
-SED time labels. An event recording can lack a scene name. With reference
-labels alone, each recording directly trains its own output and affects the
-other only through the shared encoder. Some available data therefore remain
-unused for directly training the other specialised output.
+Incomplete cross-task annotation means that a recording has reference
+labels for only some tasks. For example, an audio clip may have a scene label
+but no event timestamps. With reference supervision alone, this recording
+trains the ASC branch and shared encoder, but does not update the parameters
+of the specialised SED decoder.
 
-Addressing this limitation does not require declaring an arbitrary missing-task
-label correct. An additional training condition must be computable without
-a reference answer. Cross Mean Teacher uses prediction consistency between
-the student and averaged teacher on the relevant output. ASC recordings
-therefore also train SED, and SED recordings train ASC. Consistency supplements
-reference losses while preserving the distinction between expert annotation
-and model prediction.
+Cross Mean Teacher adds a loss that can be computed without reference
+labels for the target task. For a clip with an ASC label, the student and
+teacher predict sound events, and their prediction difference trains the
+SED branch. Similarly, recordings annotated for SED train the ASC branch.
+Teacher predictions provide additional training targets and remain distinct
+from reference annotations.
 
 \textbf{Section 4.2} explains Mean Teacher: student predictions are aligned
 with those of a model whose parameters average successive student states.
-Section 4.3 compares simultaneous and alternating multitask updates and
+
+\textbf{Section 4.3} compares simultaneous and alternating multitask updates and
 formulates the problem of reusing separately labelled recordings.
 
-\textbf{Section 4.4} proposes Cross Mean Teacher. Conventional multitask
-learning uses reference labels only for the available output. Both tasks
-train the encoder, but reference loss is not computed for the other output.
-Cross Mean Teacher adds consistency on recordings without the target task's
-annotation. Subsection 4.4.1 defines the student and teacher. The student
-minimises the loss, while teacher parameters follow an exponential moving
-average:
+\textbf{Section 4.4} proposes Cross Mean Teacher.
+Conventional multitask training computes a reference loss only for tasks
+annotated for the given recording. Cross Mean Teacher additionally aligns
+predictions for tasks whose annotations are absent.
+
+\textbf{Subsection 4.4.1} defines the student and teacher.
+The student minimises the loss, while teacher parameters follow
+an exponential moving average:
+
 \begin{equation}
  \overline\theta_s=\alpha\overline\theta_{s-1}
                          +(1-\alpha)\theta_s,
  \qquad 0\leq\alpha<1.
  \label{eq:eng_ref_ema}
 \end{equation}
-The teacher is not an independently trained large model. It has the corresponding
-structure and aggregates successive student states. Gradients do not propagate
-through its predictions. Averaging reduces dependence on individual updates
-but does not itself ensure correct predictions.
+Here $s$ is the training-step index, $\theta_s$ is the student parameter
+vector after the step, $\overline\theta_{s-1}$ and $\overline\theta_s$ are
+teacher parameters before and after updating, and $\alpha$ is the averaging
+coefficient. Initially, $\overline\theta_0=\theta_0$.
+The teacher has the same architecture as the student and aggregates successive
+trained parameter states. Its predictions are treated as fixed targets
+when differentiating the training loss.
 
 The coefficient $\alpha$ controls how quickly the teacher follows the student.
 A larger contribution from its previous state makes predictions less sensitive
@@ -711,11 +730,10 @@ to the latest update but slows adaptation. Averaging therefore smooths
 successive models rather than supplying additional reference information.
 If successive students make similar errors, the teacher can retain them.
 
-Only the student receives gradient updates. Teacher averaging follows that
-update, so consistency does not make both models simultaneously adjust towards
-each other through the same gradient. The additional network copy belongs
-to training. It does not change the compact output architecture or require
-running two networks jointly for every final prediction.
+The student is updated using the loss gradient; the teacher is updated
+only by exponential averaging. Two network copies are needed during training,
+while recognition requires one selected network.
+The recognition model therefore retains the original parameter count.
 
 \begin{figure}[htbp]
  \centering
@@ -729,19 +747,24 @@ recordings labelled for task $i$, and $j\ne i$ denote a task without reference
 annotations for these recordings. Then
 \begin{equation}
  \mathcal L_{i\rightarrow j}=
- \frac{1}{|B_i|}\sum_{x\in B_i}
+ \frac{1}{|B_i|M_j}\sum_{x\in B_i}
  \left\|p_j(x;\theta)-p_j(x;\overline\theta)\right\|_2^2.
  \label{eq:eng_ref_cross}
 \end{equation}
-Predictions may use transformed versions of the recording, provided semantic
-correspondence is retained. SED outputs are aligned along time. The loss
-uses a task-$i$ recording to train output $j$ despite its unknown true answer.
+Here $|B_i|$ is the number of recordings in $B_i$,
+$M_j$ is the number of prediction components for task $j$, and $x$ is one audio
+representation, and $p_j(x;\theta)$ and $p_j(x;\overline\theta)$ are
+the student and teacher prediction vectors for task $j$.
+The vectors $\theta$ and $\overline\theta$ contain their respective
+parameters, and $\|\cdot\|_2^2$ sums squared differences of corresponding
+prediction components. Audio transformations preserve class correspondence
+and, for SED, temporal alignment.
 
-ASC predictions are scene-class distributions; SED predictions are
-time-indexed event probabilities. Consistency always compares the same target
-output of student and teacher. It does not require matching scene classes
-to event classes or defining a manual correspondence. Transfer occurs by
-training the output on additional audio and through shared parameters.
+ASC predictions contain scene-class probabilities; SED predictions contain
+event probabilities at each time position. Consistency compares student
+and teacher predictions for the same task. Matching scene classes to event
+classes is unnecessary. Cross-task transfer uses one task's recordings
+to train the specialised branch for another task.
 
 Two tasks provide two cross-task directions. More tasks introduce more
 directions, but additional losses do not guarantee better quality.
@@ -756,17 +779,16 @@ The complete objective combines reference supervision and consistency:
        +\lambda(s)\sum_{i\ne j}\mathcal L_{i\rightarrow j}.
  \label{eq:eng_ref_total_loss}
 \end{equation}
-The coefficient $\lambda(s)$ determines consistency strength at step $s$,
-separating reference supervision from teacher-provided targets. If the
-teacher is systematically wrong, stronger consistency can reinforce errors.
-The method is therefore treated as data reuse whose usefulness must be
-confirmed against training without cross-task consistency.
+Here $\mathcal L_{\mathrm{sup}}$ sums losses on available reference labels,
+$s$ is the training-step index, and $\lambda(s)\geq0$ controls the
+cross-task consistency contribution. The sum runs over the considered
+ordered task pairs $i\ne j$. This coefficient balances learning from
+reference labels against learning from teacher predictions.
 
-An update consists of obtaining recordings from the selected task, computing
-student and teacher predictions, evaluating reference and other-output
-consistency losses, updating the student, and averaging teacher parameters.
-Annotations are neither manually completed nor declared to be ground truth:
-the additional target remains a model prediction.
+An update computes student and teacher predictions, evaluates the reference
+loss for labelled tasks and consistency loss for unlabelled tasks, updates
+the student, and averages teacher parameters.
+A recording therefore trains multiple tasks without additional manual annotation.
 
 \textbf{Section 4.5} evaluates ASC and SED. A fixed architecture is trained
 with simultaneous and alternating updates, with and without consistency.
@@ -799,11 +821,10 @@ of adding cross-task consistency to that strategy.
  \label{tab:eng_ref_cross_pair}
 \end{table}
 
-With alternating updates, cross-task consistency raises ASC accuracy by
-1.38 percentage points and SED $F_1$ by 0.91 points. Simultaneous updates
-do not show the same effect. Results therefore depend on the organisation
-of multitask updates as well as the teacher's presence. The advantage is
-confirmed for a particular variant, not every way of combining losses.
+With alternating updates, Cross Mean Teacher raises ASC accuracy
+from 40.92 to 42.30\% and SED $F_1$ from 39.05 to 39.96\%.
+Simultaneous updates do not show the same improvement.
+The method's effect therefore depends on how multitask updates are organised.
 
 The same section examines sequential learning with encoder freezing after
 the first task. Training SED before ASC achieves 42.44\% on ASC and
@@ -840,11 +861,11 @@ do not establish improvement under the common criterion.
 \end{table}
 
 Both models in Table~\ref{tab:eng_ref_cross_four} contain 79,808 parameters.
-Consistency improves GC by 0.99 percentage points and SCR by 0.95, but
-reduces AC by 1.37 and ASC by 0.73. ASC here uses macro $F_1$, so its
-absolute values cannot be compared with two-task ASC accuracy. Each row
-reports one selected network state. Combining independent best outputs
-would conceal the observed redistribution of quality.
+Adding Cross Mean Teacher raises GC accuracy from 94.80 to 95.79\%
+and SCR accuracy from 91.32 to 92.27\%. AC accuracy changes from
+64.31 to 62.94\%, and ASC $F_1$ from 47.17 to 46.44\%.
+ASC uses macro $F_1$ in this comparison.
+Each row reports metrics from one selected set of model weights.
 
 \textbf{Section 4.7} identifies Cross Mean Teacher limitations. Consistency
 can help when teacher predictions are sufficiently reliable, but can also
@@ -906,63 +927,80 @@ count and MACs. Quality differences within those pairs concern training
 rather than network enlargement. Multi-head models are slightly larger
 because of decoder width, limiting comparisons across architectures.
 
-Conventional MTL is best among the four configurations under AR.
-Adding only Cross Mean Teacher changes AR by 0.12 percentage points;
-adding both components changes it from $-8.80\%$ to $-11.11\%$.
-These differences must be distinguished from the gap relative to single-task
-references. One comparison concerns ways of constructing a multitask network;
-the other concerns a joint network versus separate models. The former
-establishes the lack of additional benefit from combination, while the latter
-describes the difficulty of preserving quality across five tasks.
+Conventional MTL has the highest AR among the four configurations.
+Its largest relative metric reduction against a separate single-task model
+is 8.80\%. Adding Cross Mean Teacher gives 8.92\%, while adding both
+Cross Mean Teacher and multi-head GRU gives 11.11\%.
+These reductions explain the negative AR values in the table.
 
-\textbf{Subsections 4.8.5 and 4.8.6} discuss the absence of a gain and the
-resulting system. Limited effective model capacity is a possible explanation.
-Heterogeneous tasks impose different requirements on shared representations,
-and teacher consistency adds output constraints. The experiments do not
-separate this factor from teacher quality and dataset distributions,
-so insufficient capacity remains a working hypothesis. Enlarging the model
-increases memory and operation requirements and is a separate research
-direction.
+\textbf{Subsections 4.8.5 and 4.8.6} summarise joint application.
+One network recognises five types of audio metainformation with less weight
+storage and fewer MACs than separate networks.
+Conventional multitask training achieves the highest AR among the tested
+five-task configurations. Architecture and training choices therefore
+depend on the jointly learned task set.
 
-Chapter 4 concludes that Cross Mean Teacher benefits alternating ASC and SED
-training but has limits when transferred to larger task sets. Joint
-architectural and training modifications do not yield additive benefits
-in the five-task configuration studied.
+Chapter 4 concludes that Cross Mean Teacher improves both ASC and SED
+metrics under alternating training without increasing final parameter count.
+Extending the method to GC, AC, SCR, and ASC, followed by adding SED,
+establishes how recognition metrics change as more tasks are learned.
 
 \subsection*{Conclusion}
+
+The thesis addresses improving the compactness of multitask neural models
+for audio metainformation recognition by developing construction and training
+methods. The following main results are obtained.
+
 \begin{enumerate}
- \item Chapter 1 systematises audio metainformation recognition and compact
- network construction methods and defines comparison criteria: individual
- task metrics, Accuracy Reduction, parameter count, and MACs.
- \item Chapter 2 develops a compact sound event recognition construction
- method based on GRU decomposition. With the encoder fixed, model size
- decreases from 5.0 to 3.2 million parameters while event $F_1$ rises
- from 61.07 to 62.53\%.
- \item Chapter 3 develops multitask architecture construction through
- shared-depth selection, pruning, and fine-tuning. For GC, AC, and SCR,
- AR remains $-1.3\%$ while 63 thousand dense parameters are reduced
- to 30 thousand active weights.
- \item Chapter 4 develops multitask training with incomplete cross-task
- reference annotations. In the original alternating ASC--SED scheme,
- consistency raises ASC accuracy from 40.92 to 42.30\% and SED event
- $F_1$ from 39.05 to 39.96\%. With more tasks, the benefit does not
- extend to every output.
- \item The final series constructs a compact five-task model with AR
- $-8.80\%$. Relative to five separate models, weight storage falls
- by 2.29\% and MACs by 37.44\%. Combining multi-head GRU and cross-task
- consistency does not improve conventional multitask training in this setting.
+ \item Audio metainformation recognition and compact network construction
+ methods are systematised. Joint gender, age, speech command, acoustic scene,
+ and sound event recognition is motivated. Comparison criteria comprise
+ individual recognition metrics, Accuracy Reduction, parameter count,
+ weight-storage memory, and MACs.
+
+ \item A compact sound event recognition construction method based on a
+ multi-head GRU decoder is developed. One recurrent block is replaced
+ by parallel blocks with smaller hidden states. With the encoder fixed,
+ parameter count falls from 5.0 to 3.2 million, a reduction of 36\%,
+ while event-based $F_1$ increases from 61.07 to 62.53\%.
+
+ \item The MTL-LTH architecture construction method combines shared-depth
+ selection, pruning, and fine-tuning. For GC, AC, and SCR, parameter count
+ decreases from 63 thousand dense parameters to 30 thousand active weights,
+ approximately 52\%, while AR remains $-1.3\%$.
+ The pruned model preserves the selected dense model's AR; each recognition
+ metric is no more than 1.3\% below the corresponding separate model's result.
+
+ \item Cross Mean Teacher uses recordings annotated for one task to train
+ recognition of another task. Student predictions are aligned with teacher
+ predictions, with teacher parameters updated by exponential averaging.
+ Under alternating ASC and SED training, ASC accuracy increases from
+ 40.92 to 42.30\% and event-based SED $F_1$ from 39.05 to 39.96\%,
+ without increasing final model parameter count.
+
+ \item Experimental studies evaluate the individual methods and their
+ joint application. One model recognises five types of audio metainformation.
+ Compared with five separate models, weight-storage memory decreases
+ by 2.29\% and MACs by 37.44\%. AR is $-8.80\%$.
+ Comparing shared depths and training methods establishes the relationship
+ between recognition accuracy and compactness when extending the task set.
 \end{enumerate}
 
-The objective is achieved in the investigated settings: parameters are
-reduced while preserving the quality of the corresponding baseline models.
-For the three speech tasks, MTL-LTH remains close to single-task quality
-at AR $-1.3\%$, with pruning preserving the selected dense model's AR.
-For five tasks, AR $-8.80\%$ indicates a substantial quality loss.
-Combining multi-head GRU and Cross Mean Teacher does not improve that result.
-Future work concerns shared capacity, useful transfer directions, and testing
-on target devices with memory, latency, and energy measurements.
+The objective is achieved: neural models for audio metainformation recognition
+are made more compact while preserving recognition accuracy.
+Multi-head GRU reduces SED parameter count while improving $F_1$,
+and MTL-LTH reduces active parameters of the three-task model while preserving
+AR. Five-task models reduce weight storage and operations; preserving
+separate models' accuracy requires further research.
 
+Future research concerns selecting shared encoder parameter count for
+larger task sets, choosing useful cross-task data transfer directions,
+improving teacher prediction accuracy, and implementing sparse models
+on target devices with measurements of memory, latency, and energy use.
+
+\Needspace{12\baselineskip}
 \subsection*{Publications on the thesis topic}
+\Needspace{6\baselineskip}
 In publications indexed in Scopus:
 \begin{enumerate}
  \item Surkov M.~K. Memory-Efficient Sound Event Detection using Multi-Head
