@@ -581,7 +581,18 @@ without worsening AR.
  \label{fig:eng_ref_ar_curve}
 \end{figure}
 
-Alternative sparse models are compared at similar active parameter counts.
+Three alternative approaches to identifying sparse subnetworks are considered.
+LT4REC~\cite{xiao2020lt4rec} is a lottery-ticket-based method originally proposed
+for recommender systems and adapted here to audio metadata recognition.
+It uses a separate binary mask for each task to select retained weights;
+some weights may be used by several tasks.
+Prefix Sharing is a heuristic that fully shares the initial layers and assigns
+each weight in deeper layers to the task for which its absolute value in the
+corresponding single-task model is greatest.
+Large-to-Small first trains an enlarged multitask network and then prunes it
+to a specified number of active parameters.
+
+These approaches are compared at similar active parameter counts.
 Four-layer MTL-LTH has 30 thousand active parameters and AR $=-1.3\%$;
 LT4REC at the same depth has 28.7 thousand active parameters and AR $=-9.3\%$;
 Prefix Sharing has 30.7 thousand active parameters and AR $=-20.5\%$;
