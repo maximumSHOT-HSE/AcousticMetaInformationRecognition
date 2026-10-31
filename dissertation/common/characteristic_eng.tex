@@ -145,39 +145,73 @@ evaluated on SED and ASC and on an extended task set. The final series
 examines its combination with multi-head GRU and the selected shared
 structure of the five-task network.
 
-\thoroughnesseng{} Modern audio analysis methods predominantly use deep neural
-networks. Convolutional, recurrent, and transformer architectures are applied
-to acoustic scene and sound event recognition. Higher recognition accuracy
-often entails more parameters and computation, limiting on-device use
-under restricted resources.
+\thoroughnesseng{} The foundations of multitask learning in neural network
+models were developed in the work of R.~Caruana, who demonstrated that
+jointly learning related tasks through a shared data representation can
+improve model generalisation~\cite{caruana1997multitask}.
+This research provided a basis for neural architectures with shared and
+task-specific components. Another important direction is knowledge
+distillation, developed in the work of G.~Hinton, O.~Vinyals, and J.~Dean:
+training a model on another model's predictions transfers knowledge without
+retaining the original ensemble at inference time~\cite{hinton2015distilling}.
 
-Model reduction methods include parameter reduction, quantisation, structured
-and unstructured pruning, and knowledge distillation. Compact CNN and
-convolutional recurrent neural network (CRNN) architectures with low
-computational requirements are also studied in audio analysis.
+In sound event recognition, E.~Çakır, T.~Virtanen, and colleagues investigated
+convolutional recurrent neural networks that combine spectral feature
+extraction with temporal modelling. Their architectures improved recognition
+accuracy over the convolutional and recurrent models considered in their
+study~\cite{cakir2017convolutional}.
+Subsequently, F.~Schmid, K.~Koutini, and G.~Widmer demonstrated the training
+of computationally efficient convolutional audio models through knowledge
+distillation from transformers. They also investigated dynamic convolutional
+blocks to improve the relationship between recognition accuracy and
+computational complexity~\cite{schmid2023efficient,schmid2024dynamic}.
 
-Multitask learning is another relevant direction. A shared architecture allows
-tasks to reuse parameters and can reduce total memory and computation.
-Its effectiveness nevertheless depends on task interactions, the training
-procedure, and the division of parameters.
+In Russian research, I.~S.~Kipyatkova and A.~A.~Karpov investigated neural
+architectures and knowledge transfer for improving Russian speech
+recognition accuracy~\cite{kipyatkova2020comparative}.
+A.~N.~Romanenko, Yu.~N.~Matveev, and W.~Minker studied knowledge transfer
+from an ensemble of acoustic models to a student network and demonstrated
+improved speech recognition accuracy when ensemble predictions were used
+as training targets~\cite{romanenko2018transfer}.
+These studies advance methods for constructing and training neural
+components of speech systems.
 
-Task interference is a central MTL problem. Strategies for balancing training,
-separating parameters, and adaptively determining their degree of sharing
-are used to reduce competition.
+Pruning provides another approach to reducing neural network parameter
+count. J.~Frankle and M.~Carbin formulated the lottery ticket hypothesis:
+a randomly initialised dense network contains sparse subnetworks that,
+when trained with the corresponding initial weight values, can attain
+accuracy comparable to that of the full network~\cite{frankle2018lottery}.
+These findings support the search for compact subnetworks, but do not
+directly determine how shared and task-specific parameters should be
+distributed when several tasks are solved jointly.
 
-As more tasks are learned jointly, architecture selection becomes harder.
-A fixed architecture may not distribute representations effectively,
-whereas manual structural selection requires substantial experimentation.
-Methods for constructing compact multitask architectures are therefore needed.
+Parameter sharing was further investigated by I.~Misra and colleagues,
+who proposed a learnable combination of shared and task-specific
+representations in Cross-Stitch networks~\cite{misra2016cross}.
+T.~Standley and colleagues studied task cooperation and competition and
+proposed grouping tasks for joint learning~\cite{standley2020tasks}.
+These findings show that task interactions must be considered:
+using a single shared network does not itself ensure improved accuracy
+for every prediction task.
 
-Analysis of existing methods identifies the following sequence of research
-tasks needed for a compact multitask audio analysis system:
-\begin{enumerate}
- \item Construct a compact model for an individual task.
- \item Select the structure of parameter sharing.
- \item Train several tasks effectively with incomplete annotations.
-\end{enumerate}
-This sequence determines the structure of the research.
+To exploit unlabelled data, A.~Tarvainen and H.~Valpola proposed Mean Teacher,
+in which a model with averaged parameters supplies target
+predictions~\cite{tarvainen2017mean}.
+Consistency between student and teacher predictions enables the use of
+examples without reference labels. In multitask audio analysis, using
+recordings annotated for one task to train recognition of another type
+of audio metainformation requires separate investigation.
+
+Despite these advances, constructing a single compact model for recognising
+different types of audio metainformation leaves several related questions
+that require further study. These concern reducing parameters in
+resource-intensive components without substantially impairing accuracy,
+selecting shared network depth with regard to task interactions, and using
+training data with incomplete cross-task annotations.
+Combining the corresponding methods also requires experimental evaluation:
+their individual results do not predetermine the outcome of their combination.
+Investigating these questions under a limited parameter count forms the
+scope of this dissertation.
 
 \aimeng{} is to improve the compactness of multitask neural network models
 for audio metainformation recognition by developing construction and training
