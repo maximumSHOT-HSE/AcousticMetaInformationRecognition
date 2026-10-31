@@ -146,38 +146,44 @@ examines its combination with multi-head GRU and the selected shared
 structure of the five-task network.
 
 \thoroughnesseng{} The foundations of multitask learning in neural network
-models were developed in the work of R.~Caruana, who demonstrated that
-jointly learning related tasks through a shared data representation can
-improve model generalisation~\cite{caruana1997multitask}.
+models were laid, among others, by R.~Caruana, who demonstrated that
+jointly training neural network models on related tasks through a shared
+data representation can improve model generalisation~\cite{caruana1997multitask}.
 This research provided a basis for neural architectures with shared and
-task-specific components. Another important direction is knowledge
-distillation, developed in the work of G.~Hinton, O.~Vinyals, and J.~Dean:
-training a model on another model's predictions transfers knowledge without
-retaining the original ensemble at inference time~\cite{hinton2015distilling}.
+task-specific components.
+Knowledge distillation is an approach to constructing compact neural network
+models. G.~Hinton, O.~Vinyals, and J.~Dean proposed training a student
+model on a teacher model's predictions~\cite{hinton2015distilling}.
+The teacher can be either a model with a large parameter count or an ensemble
+of models. After training, the student model is used for recognition.
 
-In sound event recognition, E.~Çakır, T.~Virtanen, and colleagues investigated
-convolutional recurrent neural networks that combine spectral feature
-extraction with temporal modelling. Their architectures improved recognition
+Neural methods for sound event recognition were further developed in the
+work of E.~Çakır, T.~Virtanen, and colleagues, who combined convolutional
+and recurrent neural networks for spectral feature extraction and temporal
+modelling. Their architectures improved recognition
 accuracy over the convolutional and recurrent models considered in their
 study~\cite{cakir2017convolutional}.
 Subsequently, F.~Schmid, K.~Koutini, and G.~Widmer demonstrated the training
-of computationally efficient convolutional audio models through knowledge
-distillation from transformers. They also investigated dynamic convolutional
+of computationally efficient convolutional neural network models for audio
+analysis through knowledge distillation from neural network models with
+transformer architectures. They also investigated dynamic convolutional
 blocks to improve the relationship between recognition accuracy and
 computational complexity~\cite{schmid2023efficient,schmid2024dynamic}.
 
 In Russian research, I.~S.~Kipyatkova and A.~A.~Karpov investigated neural
-architectures and knowledge transfer for improving Russian speech
-recognition accuracy~\cite{kipyatkova2020comparative}.
+architectures for improving Russian speech recognition accuracy.
+Their models were pre-trained on an English-language corpus and then
+fine-tuned on Russian-language data~\cite{kipyatkova2020comparative}.
 A.~N.~Romanenko, Yu.~N.~Matveev, and W.~Minker studied knowledge transfer
-from an ensemble of acoustic models to a student network and demonstrated
-improved speech recognition accuracy when ensemble predictions were used
-as training targets~\cite{romanenko2018transfer}.
+from an ensemble of acoustic models serving as the teacher to a student
+network. The proposed method improved recognition accuracy for Russian
+conversational telephone speech~\cite{romanenko2018transfer}.
 These studies advance methods for constructing and training neural
 components of speech systems.
 
-Pruning provides another approach to reducing neural network parameter
-count. J.~Frankle and M.~Carbin formulated the lottery ticket hypothesis:
+Alongside architectural approaches and knowledge distillation, pruning
+methods are investigated to reduce neural network model parameter count.
+J.~Frankle and M.~Carbin formulated the lottery ticket hypothesis:
 a randomly initialised dense network contains sparse subnetworks that,
 when trained with the corresponding initial weight values, can attain
 accuracy comparable to that of the full network~\cite{frankle2018lottery}.
@@ -185,14 +191,15 @@ These findings support the search for compact subnetworks, but do not
 directly determine how shared and task-specific parameters should be
 distributed when several tasks are solved jointly.
 
-Parameter sharing was further investigated by I.~Misra and colleagues,
+Approaches to parameter sharing were further developed by I.~Misra and colleagues,
 who proposed a learnable combination of shared and task-specific
 representations in Cross-Stitch networks~\cite{misra2016cross}.
-T.~Standley and colleagues studied task cooperation and competition and
-proposed grouping tasks for joint learning~\cite{standley2020tasks}.
-These findings show that task interactions must be considered:
-using a single shared network does not itself ensure improved accuracy
-for every prediction task.
+T.~Standley and colleagues investigated how multitask model accuracy depends
+on the set of tasks solved jointly and proposed grouping tasks according
+to their interactions~\cite{standley2020tasks}.
+Joint training may impair accuracy on individual tasks; selecting shared
+and task-specific parameters therefore requires consideration of task
+relationships.
 
 To exploit unlabelled data, A.~Tarvainen and H.~Valpola proposed Mean Teacher,
 in which a model with averaged parameters supplies target
@@ -202,16 +209,20 @@ examples without reference labels. In multitask audio analysis, using
 recordings annotated for one task to train recognition of another type
 of audio metainformation requires separate investigation.
 
-Despite these advances, constructing a single compact model for recognising
-different types of audio metainformation leaves several related questions
-that require further study. These concern reducing parameters in
-resource-intensive components without substantially impairing accuracy,
-selecting shared network depth with regard to task interactions, and using
-training data with incomplete cross-task annotations.
-Combining the corresponding methods also requires experimental evaluation:
-their individual results do not predetermine the outcome of their combination.
-Investigating these questions under a limited parameter count forms the
-scope of this dissertation.
+Despite the substantial body of research~\cite{caruana1997multitask,liu2019end,ma2018modeling,misra2016cross,ruder2019latent,hinton2015distilling,cakir2017convolutional,schmid2023efficient,schmid2024dynamic,kipyatkova2020comparative,romanenko2018transfer,frankle2018lottery,standley2020tasks,tarvainen2017mean,lu2017fully,fifty2021efficiently,xiao2020lt4rec} on compact neural network models
+and multitask learning, constructing a single model for recognising different
+types of audio metainformation leaves several related questions requiring
+further investigation.
+First, how can the parameter count of resource-intensive components be
+reduced without substantially impairing recognition accuracy?
+Second, how should shared depth be selected in a multitask model with a
+limited parameter count and different sets of jointly solved tasks?
+Third, how can recordings with incomplete cross-task annotations be used
+to train the joint recognition of different types of audio metainformation?
+Combining architectural design and training methods also requires
+experimental evaluation: their individual results do not predetermine the
+outcome of their combination.
+Seeking answers to these questions defines the scope of this research.
 
 \aimeng{} is to improve the compactness of multitask neural network models
 for audio metainformation recognition by developing construction and training
