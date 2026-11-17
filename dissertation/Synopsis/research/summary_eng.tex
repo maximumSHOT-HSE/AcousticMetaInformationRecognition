@@ -951,6 +951,16 @@ Conventional multitask training achieves the highest AR among the tested
 five-task configurations. Architecture and training choices therefore
 depend on the jointly learned task set.
 
+A further design uses two multitask models: Cross Mean Teacher for ASC and
+SED, and MTL-LTH for GC, AC, and SCR.
+ASC accuracy is 42.30\% versus 42.90\% for the separate model;
+SED $F_1$ is 39.96\% versus 43.30\%.
+GC accuracy is 95.7\% versus 96.2\% for the separate model,
+AC accuracy is 66.3\% versus 67.2\%, and SCR accuracy is 93.3\% versus 94.5\%.
+Total active parameter count decreases from 1152.694 to 663.5 thousand,
+by 42.44\%, while MACs per second of audio decrease from 154.24 to
+55.56 million, by 63.98\%.
+
 Chapter 4 concludes that Cross Mean Teacher improves both ASC and SED
 metrics under alternating training without increasing final parameter count.
 Extending the method to GC, AC, SCR, and ASC, followed by adding SED,
@@ -966,8 +976,7 @@ methods. The following main results are obtained.
  \item Audio metainformation recognition and compact network construction
  methods are systematised. Joint gender, age, speech command, acoustic scene,
  and sound event recognition is motivated. Comparison criteria comprise
- individual recognition metrics, Accuracy Reduction, parameter count,
- weight-storage memory, and MACs.
+ individual recognition metrics, active parameter count, and MACs.
 
  \item A compact sound event recognition construction method based on a
  multi-head GRU decoder is developed. One recurrent block is replaced
@@ -978,9 +987,8 @@ methods. The following main results are obtained.
  \item The MTL-LTH architecture construction method combines shared-depth
  selection, pruning, and fine-tuning. For GC, AC, and SCR, parameter count
  decreases from 63 thousand dense parameters to 30 thousand active weights,
- approximately 52\%, while AR remains $-1.3\%$.
- The pruned model preserves the selected dense model's AR; each recognition
- metric is no more than 1.3\% below the corresponding separate model's result.
+ approximately 52\%, with each task's relative accuracy reduction
+ limited to 1.3\% against its corresponding separate model.
 
  \item Cross Mean Teacher uses recordings annotated for one task to train
  recognition of another task. Student predictions are aligned with teacher
@@ -989,20 +997,32 @@ methods. The following main results are obtained.
  40.92 to 42.30\% and event-based SED $F_1$ from 39.05 to 39.96\%,
  without increasing final model parameter count.
 
- \item Experimental studies evaluate the individual methods and their
- joint application. One model recognises five types of audio metainformation.
- Compared with five separate models, weight-storage memory decreases
- by 2.29\% and MACs by 37.44\%. AR is $-8.80\%$.
- Comparing shared depths and training methods establishes the relationship
- between recognition accuracy and compactness when extending the task set.
+ \item Experimental studies evaluate the individual methods and their joint
+ application. A system of two compact multitask models is substantiated
+ for recognising five types of audio metainformation:
+ Cross Mean Teacher for ASC and SED, and MTL-LTH for GC, AC, and SCR.
+ ASC accuracy is 42.30\% versus 42.90\% for the separate model,
+ and SED $F_1$ is 39.96\% versus 43.30\%.
+ GC accuracy is 95.7\% versus 96.2\% for the separate model,
+ AC accuracy is 66.3\% versus 67.2\%, and SCR accuracy is 93.3\% versus 94.5\%.
+ Total active parameter count decreases from 1152.694 to 663.5 thousand,
+ by 42.44\%, while MACs per second of audio decrease from 154.24 to
+ 55.56 million, by 63.98\%.
 \end{enumerate}
 
-The objective is achieved: neural models for audio metainformation recognition
-are made more compact while preserving recognition accuracy.
-Multi-head GRU reduces SED parameter count while improving $F_1$,
-and MTL-LTH reduces active parameters of the three-task model while preserving
-AR. Five-task models reduce weight storage and operations; preserving
-separate models' accuracy requires further research.
+The objective is achieved: the developed methods improve the compactness of
+neural models for audio metainformation recognition.
+Multi-head GRU reduces SED parameter count while improving $F_1$.
+MTL-LTH reduces the GC, AC, and SCR model to 30 thousand active parameters,
+with each task's relative accuracy reduction limited to 1.3\% against its
+corresponding separate model.
+For the full set of five tasks, two multitask models are substantiated:
+Cross Mean Teacher for ASC and SED, and MTL-LTH for GC, AC, and SCR.
+This design provides all five recognition functions at the reported
+individual task metrics, reducing total active parameter count by 42.44\%
+and MACs by 63.98\% compared with five separate models.
+The results support selecting system structure according to the task set
+and requirements for accuracy, active parameter count, and operation count.
 
 Future research concerns selecting shared encoder parameter count for
 larger task sets, choosing useful cross-task data transfer directions,

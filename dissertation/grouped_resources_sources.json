@@ -1,0 +1,68 @@
+{
+  "scope": "Calculation from the original per-group experiments, not a new five-task run.",
+  "quality_references": {
+    "asc": {
+      "metric": "accuracy",
+      "baseline": 42.9,
+      "cmt": 42.3
+    },
+    "sed": {
+      "metric": "event_F1",
+      "baseline": 43.3,
+      "cmt": 39.96
+    },
+    "gc_ac_scr": {
+      "baseline_accuracy_percent": {
+        "gc": 96.2,
+        "ac": 67.2,
+        "scr": 94.5
+      },
+      "mtl_lth_accuracy_percent": {
+        "gc": 95.7,
+        "ac": 66.3,
+        "scr": 93.3
+      },
+      "metric_source": "Individual MTL-LTH metrics supplied by the author on 2026-11-03."
+    }
+  },
+  "input_for_cnn_group": [
+    100,
+    64
+  ],
+  "macs_scope": "Conv, attention linear maps and output linear maps; feature extraction, normalisation, activation and pooling excluded.",
+  "active_parameter_source": "Published c4 MTL-LTH result: 30 thousand active parameters (tab:pruning).",
+  "skip_zero_macs_assumed": false,
+  "single_task_cnn_models": [
+    {
+      "config": "src/configs/train_configs/bio/gender_cnn.30k.yaml",
+      "dense_parameters": 28982,
+      "macs": 10746267
+    },
+    {
+      "config": "src/configs/train_configs/bio/age_cnn.30k.yaml",
+      "dense_parameters": 29004,
+      "macs": 10746288
+    },
+    {
+      "config": "src/configs/train_configs/cmd/cmd_cnn.30k.yaml",
+      "dense_parameters": 29708,
+      "macs": 10746960
+    }
+  ],
+  "three_task_dense_model": {
+    "config": "src/configs/train_configs/mtl/30k/c4l/gender_age_cmd.yaml",
+    "dense_parameters": 62998,
+    "macs": 12356715
+  },
+  "baseline": {
+    "active_parameters": 1152694,
+    "macs_per_second": 154239515
+  },
+  "grouped": {
+    "active_parameters": 663500,
+    "three_task_active_parameters": 30000,
+    "macs_per_second": 55556715
+  },
+  "active_parameter_reduction_percent": 42.439190279467056,
+  "macs_reduction_percent": 63.980232302986686
+}
