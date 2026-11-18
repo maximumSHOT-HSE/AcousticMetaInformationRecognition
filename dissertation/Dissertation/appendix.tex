@@ -1,7 +1,18 @@
 \input{Dissertation/appendixsetup}
 \chapter{Публикации автора по теме диссертации} \label{AppendixA}
 
-\includepdf[pages=-,fitpaper=true,pagecommand={\thispagestyle{empty}}]{papers/paper01.frcut37.optimize_gru.pdf}
-\includepdf[pages=-,fitpaper=true,pagecommand={\thispagestyle{empty}}]{papers/paper02.vestnik_itmo.freeze_cross_mtl.pdf}
-\includepdf[pages=-,fitpaper=true,pagecommand={\thispagestyle{empty}}]{papers/paper05.vestnik_itmo.hierarchical_synergy.pdf}
-\includepdf[pages=-,fitpaper=true,pagecommand={\thispagestyle{empty}}]{papers/paper04.icassp2026.lth.pdf}
+В приложении приведены полные тексты четырёх публикаций автора
+по теме диссертации. Три из них опубликованы в рецензируемых изданиях,
+индексируемых в международных базах данных Web of Science или Scopus.
+Статья «One Model--Three Tasks: Discovering a Shared Winning Ticket
+for Low-Complexity Audio Intelligence» относится к публикациям в иных изданиях.
+
+% Единый формат А4 и свободное верхнее поле для сквозного номера страницы.
+% Номера оригинальных изданий остаются частью опубликованных статей.
+\includepdfset{pages=-,fitpaper=false,width=\paperwidth,height=0.96\paperheight,
+    keepaspectratio,pagecommand={\thispagestyle{plain}}}
+% Сначала три работы Web of Science/Scopus, затем работа в иных изданиях.
+\includepdf{papers/paper01.frcut37.optimize_gru.pdf}
+\includepdf{papers/paper05.vestnik_itmo.hierarchical_synergy.pdf}
+\includepdf{papers/paper02.vestnik_itmo.freeze_cross_mtl.pdf}
+\includepdf{papers/paper04.icassp2026.lth.pdf}

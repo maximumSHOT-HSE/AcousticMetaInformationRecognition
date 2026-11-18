@@ -23,8 +23,10 @@
 \input{common/renames}                   % Переопределение именований
 
 % Структура диссертации (ГОСТ Р 7.0.11-2011, 4)
-\include{Dissertation/title}           % Титульный лист
-\include{Dissertation/title_eng}       % Титульный лист на янглийском языке
+\include{Dissertation/title}           % Один временный титульный лист без номера
+% Четыре окончательных титульных листа будут подготовлены отдельно.
+% Пока их заменяет один номинальный титул; оглавление всегда начинается с 5.
+\setcounter{page}{5}
 \include{Dissertation/contents}        % Оглавление
 \include{Dissertation/synopsis}        % Автореферат
 \include{Dissertation/synopsis_eng}    % Автореферат на англ. яз.
